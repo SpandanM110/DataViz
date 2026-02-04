@@ -26,9 +26,46 @@ export const dataSummaryCardSchema = z.object({
     )
     .describe("Missing value count per column"),
   memorySizeKB: z.number().optional().describe("Approximate size in KB"),
+  sparklineColumns: z
+    .array(
+      z.object({
+        columnName: z.string(),
+        values: z.array(z.number()).describe("Sample values for inline sparkline (e.g. from getColumnSample)"),
+      })
+    )
+    .optional()
+    .describe("Optional: first 1–2 numeric columns to show a tiny sparkline"),
 });
 
 export type DataSummaryCardProps = z.infer<typeof dataSummaryCardSchema>;
+
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const w = 56;
+  const h = 20;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const pad = 2;
+  const points = values.map((v, i) => {
+    const x = pad + (i / (values.length - 1)) * (w - 2 * pad);
+    const y = h - pad - ((v - min) / range) * (h - 2 * pad);
+    return `${x},${y}`;
+  });
+  return (
+    <svg width={w} height={h} className="shrink-0 rounded overflow-hidden" aria-hidden>
+      <polyline
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="text-muted-foreground opacity-70"
+        points={points.join(" ")}
+      />
+    </svg>
+  );
+}
 
 const typeIcons = {
   numeric: Hash,
@@ -59,6 +96,7 @@ export function DataSummaryCard({
   columnTypes = [],
   missingValues = [],
   memorySizeKB,
+  sparklineColumns,
 }: DataSummaryCardProps) {
   const quality = dataQualityScore(missingValues, rowCount, columnCount);
 
@@ -104,16 +142,19 @@ export function DataSummaryCard({
               {(columnTypes ?? []).map(({ name, type }, index) => {
                 const Icon = typeIcons[type];
                 const missing = (missingValues ?? []).find((m) => m.column === name)?.count ?? 0;
+                const sparkline = (sparklineColumns ?? []).find((s) => s.columnName === name);
+                const showSparkline = type === "numeric" && sparkline?.values?.length;
                 return (
                   <li
                     key={name ? `col-${name}-${index}` : `col-${index}`}
                     className="flex items-center justify-between gap-2 py-1 border-b border-border/50 last:border-0"
                   >
-                    <span className="flex items-center gap-2 font-mono text-muted-foreground">
-                      {Icon && <Icon className="h-3.5 w-3.5" />}
+                    <span className="flex items-center gap-2 font-mono text-muted-foreground min-w-0">
+                      {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
                       {name}
                     </span>
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-2 shrink-0">
+                      {showSparkline && <Sparkline values={sparkline!.values} />}
                       <span className="text-muted-foreground capitalize">{type}</span>
                       {missing > 0 && (
                         <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">

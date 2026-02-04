@@ -1,5 +1,7 @@
 "use client";
+import { ApiKeyCheck } from "@/components/ApiKeyCheck";
 import { useMcpServers } from "@/components/tambo/mcp-config-modal";
+import Link from "next/link";
 import { MessageThreadFull } from "@/components/tambo/message-thread-full";
 import { NotebookPanel } from "@/components/tambo/notebook-panel";
 import { components, tools } from "@/lib/tambo";
@@ -56,7 +58,23 @@ export default function Home() {
     return null;
   }
 
-  // When local Tambo URL is set, use proxy so we try Qwen 7B first, then Tambo Cloud
+  const apiKey = process.env.NEXT_PUBLIC_TAMBO_API_KEY;
+  if (!apiKey?.trim()) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center p-8">
+        <ApiKeyCheck>
+          <Link
+            href="/"
+            className="text-sm text-muted-foreground hover:underline mt-4"
+          >
+            ← Back to setup
+          </Link>
+        </ApiKeyCheck>
+      </div>
+    );
+  }
+
+  // When local Tambo URL is set, use proxy so we try local first, then Tambo Cloud
   const tamboUrl =
     typeof window !== "undefined" && process.env.NEXT_PUBLIC_TAMBO_URL
       ? `${window.location.origin}/api/tambo`
@@ -65,7 +83,7 @@ export default function Home() {
   return (
     <div className="h-screen flex flex-col overflow-hidden relative">
       <TamboProvider
-        apiKey={process.env.NEXT_PUBLIC_TAMBO_API_KEY!}
+        apiKey={apiKey}
         tamboUrl={tamboUrl}
         components={components}
         tools={tools}

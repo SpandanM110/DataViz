@@ -416,6 +416,33 @@ function MyApp() {
             </p>
           </div>
 
+          {/* MCP Features summary + cherry for this app */}
+          <div className="mt-6 bg-primary/5 border border-primary/20 p-4 rounded-lg">
+            <h4 className="font-medium mb-2 text-foreground">MCP features</h4>
+            <p className="text-foreground text-sm leading-relaxed mb-3">
+              MCP adds: <strong>Tools</strong> (AI-callable functions),{" "}
+              <strong>Prompts</strong> (type <kbd className="rounded border bg-muted px-1 font-mono text-xs">/</kbd> to insert templates),{" "}
+              <strong>Resources</strong> (type <kbd className="rounded border bg-muted px-1 font-mono text-xs">@</kbd> to reference data),{" "}
+              <strong>Elicitations</strong> (forms mid-tool), and{" "}
+              <strong>Sampling</strong> (server-side LLM calls). All work with client-side MCP here.
+            </p>
+            <p className="text-sm text-foreground">
+              <span className="font-semibold text-primary">Cherry on the cake for this app:</span>{" "}
+              Use <strong>Prompts</strong> (<kbd className="rounded border bg-muted px-1 font-mono text-xs">/</kbd>) for quick data workflows (e.g. &quot;Summarize dataset&quot;, &quot;Plot by column&quot;) and{" "}
+              <strong>Resources</strong> (<kbd className="rounded border bg-muted px-1 font-mono text-xs">@</kbd>) to reference external datasets or saved charts. They pair with this app&apos;s built-in data tools (summarize, filter, SQL, charts) for a full data conversation.
+            </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              <a
+                href="https://docs.tambo.co/concepts/model-context-protocol/features"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-muted-foreground hover:text-foreground underline underline-offset-2"
+              >
+                MCP features (Tools, Prompts, Resources, Elicitations, Sampling) →
+              </a>
+            </p>
+          </div>
+
           <div className="mt-4">
             <p className="text-sm text-muted-foreground">
               <span className="font-semibold text-foreground">Learn more:</span>{" "}

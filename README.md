@@ -1,14 +1,14 @@
-# Generative UI Analytics Template
+# DataViz Storyteller — Generative UI Analytics
 
-This is a generative UI analytics template.
-
-Generate graphs with natural language and use natural language to interact with and manage the UI.
+A conversational data analysis application. Upload datasets, ask questions in natural language, and get summaries, visualizations, SQL, and analysis directions aligned with **Machine Learning**, **Data Analytics**, and **Data Visualization** best practices.
 
 ## Features
 
-- Generate graphs and data summaries inside the chat
+- **Analysis directions and runnable code for any dataset**: Built-in prompts (type `/` in chat) guide you through the end-to-end workflow: data quality, EDA, descriptive/diagnostic/predictive/prescriptive analytics, and visualization. For each suggested method, the app asks the AI to provide **runnable Python or SQL code** (in fenced code blocks) so you can execute it in the notebook with the **Run** button; the dataset is available as `df`. The app extends to diverse use cases and scenarios.
+- Generate graphs and data summaries inside the chat (bar, line, scatter, box, heatmap, etc.)
 - **Notebook panel**: prompts and responses appear as linear cells (In/Out) for a clear, learning-friendly workflow
-- Edit and explore data with natural language in the chat
+- Edit and explore data with natural language: filter, group, run SQL, summarize, plot
+- **Concept reference**: See [docs/CONCEPTS_ML_DA_DV.md](docs/CONCEPTS_ML_DA_DV.md) for a structured guide to ML, DA, and DV concepts that the app uses to steer analysis
 
 ## Demo
 
@@ -47,7 +47,8 @@ Generate graphs with natural language and use natural language to interact with 
 
 - **Component registration and chat wiring**: See `src/lib/tambo.ts` and `src/app/chat/page.tsx`.
 
-- **DataViz extensions** (for upcoming features):
+- **Concepts and workflow**: `docs/CONCEPTS_ML_DA_DV.md` — ML, DA, DV concept guide; built-in prompts in chat align with this workflow so any dataset gets structured analysis directions.
+- **DataViz extensions**:
   - `src/hooks/` — custom hooks for dataset/thread state.
   - `src/utils/data.ts` — data parsing and column-type helpers.
   - `mcp-servers/` — custom MCP server implementations (dataset, stats, ML).

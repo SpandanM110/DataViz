@@ -11,6 +11,7 @@
 import { DataSummaryCard, dataSummaryCardSchema } from "@/components/tambo/data-summary-card";
 import { Graph, graphSchema } from "@/components/tambo/graph";
 import { SelectForm, selectFormSchema } from "@/components/tambo/select-form";
+import { SuggestNextSteps, suggestNextStepsSchema } from "@/components/tambo/suggest-next-steps";
 import type { TamboComponent } from "@tambo-ai/react";
 import { TamboTool } from "@tambo-ai/react";
 import { z } from "zod";
@@ -21,7 +22,16 @@ import {
   getKPIs,
 } from "@/services/analytics-data";
 import { getUploadedDatasetContent } from "@/lib/dataset-upload-store";
-import { getDatasetSummary, imputeDataset } from "@/utils/data";
+import {
+  getDatasetSummary,
+  imputeDataset,
+  filterDataset,
+  groupByDataset,
+  pivotDataset,
+  buildChartFromData,
+  getColumnSample,
+  type GroupByAggregate,
+} from "@/utils/data";
 
 /**
  * tools
@@ -88,9 +98,70 @@ export const tools: TamboTool[] = [
   {
     name: "getUploadedDataset",
     description:
-      "Get the content of the dataset the user just uploaded via the attach button (CSV/JSON/TXT). Call this first when the user says they uploaded a dataset or asks to analyze/summarize their upload. Returns { content, filename, format } or null if no dataset was uploaded. Use the returned content with summarizeDataset or imputeDataset.",
-    tool: () => getUploadedDatasetContent(),
-    toolSchema: z.function().args(z.object({})),
+      "Get the content of the dataset the user uploaded. If the message includes 'Dataset ID: <id>' (for large uploads), call with that datasetId to load the data from the server. Otherwise call with no args to get inline data. Returns { content, filename, format } or null. Use the returned content with summarizeDataset, runSqlOnDataset, buildChartFromData, etc. When suggesting analysis or visualizations, always output runnable Python in fenced ```python blocks using variable df (the notebook injects df from the dataset) or SQL in ```sql so the user can run the code in the notebook.",
+    tool: async ({ datasetId }: { datasetId?: string }) => {
+      if (datasetId) {
+        const base =
+          typeof process !== "undefined" && process.env?.NEXT_PUBLIC_APP_URL
+            ? process.env.NEXT_PUBLIC_APP_URL
+            : typeof window !== "undefined"
+              ? window.location.origin
+              : "http://localhost:3000";
+        try {
+          const res = await fetch(
+            `${base}/api/dataset?id=${encodeURIComponent(datasetId)}`
+          );
+          if (!res.ok) return null;
+          const text = await res.text();
+          if (!text) return null;
+          const data = JSON.parse(text) as {
+            content: string;
+            filename: string;
+            format: "csv" | "json";
+          };
+          return data;
+        } catch {
+          return null;
+        }
+      }
+      return getUploadedDatasetContent();
+    },
+    toolSchema: z.function().args(
+      z.object({
+        datasetId: z
+          .string()
+          .optional()
+          .describe(
+            "When the user attached a large dataset, the message will include 'Dataset ID: <id>'. Pass that id here to load the data."
+          ),
+      })
+    ),
+  },
+  {
+    name: "getDatasetByUrl",
+    description:
+      "Fetch dataset content from a URL (e.g. from UploadThing). Use when the message says 'Attached dataset' and includes a URL. Returns { content, filename, format } for use with summarizeDataset, runSqlOnDataset, buildChartFromData, etc.",
+    tool: async ({ url }: { url: string }) => {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) return { error: `Fetch failed: ${res.status}`, content: null, filename: null, format: null };
+        const content = await res.text();
+        const filename =
+          res.headers.get("content-disposition")?.match(/filename="?([^";]+)"?/)?.[1] ??
+          url.split("/").pop()?.split("?")[0] ??
+          "dataset.csv";
+        const format = filename.toLowerCase().endsWith(".json") ? "json" : "csv";
+        return { content, filename, format };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { error: message, content: null, filename: null, format: null };
+      }
+    },
+    toolSchema: z.function().args(
+      z.object({
+        url: z.string().describe("Full URL of the dataset file (e.g. from UploadThing)"),
+      })
+    ),
   },
   {
     name: "summarizeDataset",
@@ -151,6 +222,221 @@ export const tools: TamboTool[] = [
       }),
     ),
   },
+  {
+    name: "filterDataset",
+    description:
+      "Filter the dataset by a condition (e.g. Quantity > 0, Status eq 'Active'). Use the same raw content from getUploadedDataset or the user's message. Returns filtered CSV or JSON string. Chain with summarizeDataset or buildChartFromData.",
+    tool: ({
+      content,
+      format,
+      column,
+      operator,
+      value,
+    }: {
+      content: string;
+      format?: "csv" | "json";
+      column: string;
+      operator: "gt" | "gte" | "lt" | "lte" | "eq" | "neq" | "contains";
+      value: string | number;
+    }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      return filterDataset(content, fmt, { column, operator, value });
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        column: z.string().describe("Column name to filter on"),
+        operator: z.enum(["gt", "gte", "lt", "lte", "eq", "neq", "contains"]).describe("Comparison: gt/gte/lt/lte/eq/neq/contains"),
+        value: z.union([z.string(), z.number()]).describe("Value to compare against"),
+      }),
+    ),
+  },
+  {
+    name: "groupByDataset",
+    description:
+      "Group rows by a column and optionally compute aggregates (sum, count, mean, min, max). E.g. 'summarize by PortfolioName' or 'sum(Principal) by TradeTypeName'. Returns summary array and CSV. Use content from getUploadedDataset or the message.",
+    tool: ({
+      content,
+      format,
+      groupByColumn,
+      aggregates,
+    }: {
+      content: string;
+      format?: "csv" | "json";
+      groupByColumn: string;
+      aggregates?: GroupByAggregate[];
+    }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      const result = groupByDataset(content, fmt, groupByColumn, aggregates);
+      return { summary: result.summary, csv: result.csv, rowCount: result.summary.length };
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        groupByColumn: z.string().describe("Column to group by"),
+        aggregates: z
+          .array(z.object({ column: z.string(), agg: z.enum(["sum", "count", "mean", "min", "max"]) }))
+          .optional()
+          .describe("Optional list of column and aggregate (e.g. { column: 'Principal', agg: 'sum' })"),
+      }),
+    ),
+  },
+  {
+    name: "pivotDataset",
+    description:
+      "Pivot the dataset: one column becomes row index, another becomes column headers, values are aggregated (sum/mean/count). Returns summary and CSV.",
+    tool: ({
+      content,
+      format,
+      indexCol,
+      columnsCol,
+      valuesCol,
+      agg,
+    }: {
+      content: string;
+      format?: "csv" | "json";
+      indexCol: string;
+      columnsCol: string;
+      valuesCol: string;
+      agg?: "sum" | "mean" | "count";
+    }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      const result = pivotDataset(content, fmt, indexCol, columnsCol, valuesCol, agg ?? "sum");
+      return { summary: result.summary, csv: result.csv };
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        indexCol: z.string().describe("Column that becomes row labels"),
+        columnsCol: z.string().describe("Column whose values become new column names"),
+        valuesCol: z.string().describe("Column to aggregate"),
+        agg: z.enum(["sum", "mean", "count"]).optional().default("sum"),
+      }),
+    ),
+  },
+  {
+    name: "buildChartFromData",
+    description:
+      "Build a chart config from the dataset for the Graph component. Use for 'plot Principal by TradeTypeName' or 'bar chart of sum(Amount) by Region'. Returns { data, title } to pass to the Graph component. Chart types: bar, line, pie, scatter, box, heatmap.",
+    tool: ({
+      content,
+      format,
+      chartType,
+      xColumn,
+      yColumn,
+      groupColumn,
+      aggregate,
+    }: {
+      content: string;
+      format?: "csv" | "json";
+      chartType: "bar" | "line" | "pie" | "scatter" | "box" | "heatmap";
+      xColumn: string;
+      yColumn?: string;
+      groupColumn?: string;
+      aggregate?: "sum" | "mean" | "count";
+    }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      return buildChartFromData(content, fmt, chartType, xColumn, yColumn, groupColumn, aggregate ?? "sum");
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        chartType: z.enum(["bar", "line", "pie", "scatter", "box", "heatmap"]).describe("Type of chart"),
+        xColumn: z.string().describe("Column for x-axis or categories"),
+        yColumn: z.string().optional().describe("Column for y-axis / values (required for scatter, box, heatmap)"),
+        groupColumn: z.string().optional().describe("Column to group by (categories)"),
+        aggregate: z.enum(["sum", "mean", "count"]).optional().default("sum"),
+      }),
+    ),
+  },
+  {
+    name: "getColumnSample",
+    description:
+      "Get the first N numeric values of a column for sparklines or inline mini-charts. Use with DataSummaryCard sparklineColumns.",
+    tool: ({
+      content,
+      format,
+      columnName,
+      limit,
+    }: { content: string; format?: "csv" | "json"; columnName: string; limit?: number }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      return { values: getColumnSample(content, fmt, columnName, limit ?? 50) };
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        columnName: z.string(),
+        limit: z.number().optional().describe("Max number of values (default 50)"),
+      }),
+    ),
+  },
+  {
+    name: "runSqlOnDataset",
+    description:
+      "Run a SQL SELECT query on the uploaded dataset (CSV/JSON). Use for 'summarize by PortfolioName', 'top 10 by Principal', or any SELECT. In the SQL use FROM ? or FROM data to refer to the dataset (e.g. SELECT PortfolioName, SUM(Principal) FROM ? GROUP BY PortfolioName). Only SELECT allowed. Returns rows and columns.",
+    tool: async ({
+      content,
+      format,
+      sql,
+    }: { content: string; format?: "csv" | "json"; sql: string }) => {
+      const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
+      const base =
+        typeof process !== "undefined" && process.env?.NEXT_PUBLIC_APP_URL
+          ? process.env.NEXT_PUBLIC_APP_URL
+          : typeof window !== "undefined"
+            ? window.location.origin
+            : "http://localhost:3000";
+      const body =
+        fmt === "json"
+          ? { jsonContent: content, sql }
+          : { csvContent: content, sql };
+      try {
+        const res = await fetch(`${base}/api/run-sql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const text = await res.text();
+        let data: {
+          rows?: Record<string, unknown>[];
+          columns?: string[];
+          error?: string;
+          detail?: string;
+        };
+        try {
+          data = text ? (JSON.parse(text) as typeof data) : {};
+        } catch {
+          data = { error: "Invalid JSON response" };
+        }
+        if (!res.ok) {
+          return {
+            error: data.detail ?? data.error ?? "SQL request failed",
+            rows: [],
+            columns: [],
+          };
+        }
+        return {
+          rows: data.rows ?? [],
+          columns: data.columns ?? [],
+        };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { error: message, rows: [], columns: [] };
+      }
+    },
+    toolSchema: z.function().args(
+      z.object({
+        content: z.string(),
+        format: z.enum(["csv", "json"]).optional(),
+        sql: z.string().describe("SQL SELECT query; use FROM ? to refer to the dataset table"),
+      }),
+    ),
+  },
 ];
 
 /**
@@ -164,9 +450,16 @@ export const components: TamboComponent[] = [
   {
     name: "Graph",
     description:
-      "Use this when you want to display a chart. It supports bar, line, and pie charts. When you see data generally use this component. IMPORTANT: When asked to create a graph, always generate it first in the chat - do NOT add it directly to the canvas/dashboard. Let the user decide if they want to add it.",
+      "Use this when you want to display a chart. It supports bar, line, pie, scatter, box, and heatmap. Use buildChartFromData to get { data, title } from the dataset, then pass to Graph. IMPORTANT: After rendering a Graph, also output the Python code that produces the same chart in a fenced ```python block. The code should use the variable df (the dataset is already loaded as df in the notebook). This lets the user run or modify the code. Example: after a bar chart, include ```python with df.groupby(...).plot(kind='bar') or equivalent.",
     component: Graph,
     propsSchema: graphSchema,
+  },
+  {
+    name: "SuggestNextSteps",
+    description:
+      "After a summary or chart, suggest 2–4 concrete next steps as clickable buttons. Each step has a label and a prompt; when the user clicks, that prompt is sent. IMPORTANT: Also provide runnable code for each suggested method: include one or more fenced ```python blocks (use variable df for the dataset) or ```sql blocks so the user can execute the suggested analyses in the notebook. Examples: 'Plot distribution of Price' with ```python df['Price'].hist() or seaborn; 'Group by StrategyName' with ```python df.groupby('StrategyName').agg(...). Use to keep the conversation flowing and give users executable code.",
+    component: SuggestNextSteps,
+    propsSchema: suggestNextStepsSchema,
   },
   {
     name: "SelectForm",
@@ -178,7 +471,7 @@ export const components: TamboComponent[] = [
   {
     name: "DataSummaryCard",
     description:
-      "Use when the user asks to summarize a dataset, see data quality, column types, or missing values. Display after calling summarizeDataset with the user's data. Shows row/column counts, column types (numeric, categorical, datetime), missing value counts per column, and a data quality score.",
+      "Use when the user asks to summarize a dataset, see data quality, column types, or missing values. Display after calling summarizeDataset with the user's data. Shows row/column counts, column types (numeric, categorical, datetime), missing value counts per column, and a data quality score. IMPORTANT: After rendering DataSummaryCard, also output a ```python block that computes the same summary from df (e.g. df.info(), df.describe(), df.isnull().sum()) so the user can run it in the notebook.",
     component: DataSummaryCard,
     propsSchema: dataSummaryCardSchema,
   },

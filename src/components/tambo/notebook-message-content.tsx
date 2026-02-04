@@ -51,19 +51,26 @@ export function NotebookMessageContent({
   className,
 }: NotebookMessageContentProps) {
   const rawContent = message.content;
-  const contentString = React.useMemo(() => {
+  const contentForParse = React.useMemo(() => {
     if (typeof rawContent === "string") return rawContent;
-    return getSafeContent(rawContent as TamboThreadMessage["content"]);
+    const safe = getSafeContent(rawContent as TamboThreadMessage["content"]);
+    return typeof safe === "string" ? safe : "";
   }, [rawContent]);
 
   const segments = React.useMemo(
-    () => parseContentWithCodeBlocks(contentString),
-    [contentString],
+    () => parseContentWithCodeBlocks(contentForParse),
+    [contentForParse],
   );
 
   const messageId = message.id ?? "";
 
-  if (segments.length === 0 && !contentString.trim()) {
+  if (segments.length === 0 && !contentForParse.trim()) {
+    const safe = typeof rawContent === "string"
+      ? rawContent
+      : getSafeContent(rawContent as TamboThreadMessage["content"]);
+    if (typeof safe !== "string" && React.isValidElement(safe)) {
+      return <div className={cn(className)}>{safe}</div>;
+    }
     return null;
   }
 

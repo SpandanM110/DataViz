@@ -15,6 +15,7 @@ import {
   getUploadedDatasetContent,
   setUploadedDataset,
 } from "@/lib/dataset-upload-store";
+import { useUploadThing } from "@/lib/uploadthing";
 import { cn } from "@/lib/utils";
 import {
   useIsTamboTokenUpdating,
@@ -97,6 +98,36 @@ export interface PromptProvider {
   get(id: string): Promise<PromptItem>;
 }
 
+/** Built-in prompts for "/" — align with ML, DA, DV concepts; ask for runnable code so users can execute methods (see docs/CONCEPTS_ML_DA_DV.md). */
+const BUILT_IN_PROMPTS: Array<{ id: string; name: string; text: string }> = [
+  // Workflow and direction (with code)
+  { id: "builtin:guide-dataset", name: "Guide me through this dataset", text: "Follow the end-to-end data workflow: (1) summarize and assess data quality (missing, duplicates, outliers), (2) run exploratory data analysis (distributions, correlations), (3) suggest the best visualizations and analytical next steps. For each step, provide runnable Python code in fenced ```python blocks (use variable df for the dataset; it is loaded in the notebook) or SQL in ```sql so I can run them. Give clear directions and executable code." },
+  { id: "builtin:suggest-steps", name: "Suggest next steps with code", text: "Suggest 2–4 next analysis steps for this dataset (EDA, visualization, SQL, grouping, or ML if applicable). For each step, provide runnable Python in a ```python block (use df for the dataset) or SQL in ```sql so I can execute them in the notebook." },
+  // Descriptive and EDA (with code)
+  { id: "builtin:summarize", name: "Summarize dataset", text: "Summarize the attached dataset: show columns, types, sample rows, and basic stats. Also output Python code in a ```python block that computes this summary (use df for the dataset) so I can run it." },
+  { id: "builtin:describe-columns", name: "Describe columns", text: "Describe each column (type, sample values, role for analytics or ML). Also provide a ```python block that uses df to produce the same description so I can run it." },
+  { id: "builtin:data-quality", name: "Assess data quality", text: "Assess data quality: missing values, duplicates, outliers; suggest cleaning or imputation. Provide runnable ```python code that performs these checks on df so I can execute it." },
+  { id: "builtin:distributions", name: "Distribution analysis", text: "Analyze distributions of numeric columns (histograms, skewness) and suggest visualizations. Include ```python code that plots distributions using df (e.g. df.hist() or seaborn) so I can run it." },
+  { id: "builtin:correlation", name: "Correlation analysis", text: "Compute and show correlations between numeric columns; suggest a heatmap or scatter. Include ```python code that computes and plots correlations from df so I can run it." },
+  // Visualization (with code)
+  { id: "builtin:plot-column", name: "Plot by column", text: "Plot the dataset with the best chart type (line, bar, scatter, histogram, box, heatmap). Render the chart and also output the Python code in a ```python block that creates it from df so I can run or modify it." },
+  { id: "builtin:compare-groups", name: "Compare groups", text: "Group the dataset by a column and compare (aggregates, counts); use bar or box plots. Provide ```python code that does the groupby and plot from df so I can run it." },
+  { id: "builtin:time-series", name: "Time series or trend", text: "If the dataset has a date/time column, show trend or time series and a chart. Provide ```python code that plots the trend from df so I can run it." },
+  // Query and transform (with code)
+  { id: "builtin:run-sql", name: "Run SQL on dataset", text: "Run a SQL SELECT on the attached dataset (use runSqlOnDataset tool or suggest a query). Also show the equivalent SQL in a ```sql block and, if useful, ```python code using pandas that does the same transformation on df so I can run it." },
+  { id: "builtin:filter-data", name: "Filter dataset", text: "Filter the dataset by criteria I specify and show the result. Provide ```python code that filters df (e.g. df[df['col'] > 0]) so I can run or adapt it." },
+  // Analytics types (with code)
+  { id: "builtin:diagnostic", name: "Diagnostic: why did it happen?", text: "Perform diagnostic analytics: drill into patterns, segment or group to explain outcomes. Provide runnable ```python code that does the segmentation/grouping and any plot from df so I can run it." },
+  { id: "builtin:predictive", name: "Predictive: what will happen?", text: "Suggest predictive analytics: identify target and features, recommend regression or classification. Provide ```python code (e.g. sklearn or pandas) that trains a simple model on df so I can run it." },
+  { id: "builtin:segmentation", name: "Segmentation or clustering", text: "Suggest segmentation or clustering; show aggregates or visualizations by segment. Provide ```python code that segments or clusters df (e.g. groupby or KMeans) and plots so I can run it." },
+];
+
+/** Built-in resources for "@" — always shown (no MCP required). */
+const BUILT_IN_RESOURCES: Array<{ id: string; name: string }> = [
+  { id: "builtin:attached-dataset", name: "Attached dataset" },
+  { id: "builtin:current-conversation", name: "Current conversation context" },
+];
+
 /**
  * Removes duplicate resource items based on ID.
  */
@@ -158,6 +189,19 @@ function useCombinedResourceList(
   const { data: mcpResources } = useTamboMcpResourceList(search);
   const [debouncedSearch] = useDebounce(search, EXTERNAL_SEARCH_DEBOUNCE_MS);
 
+  // Built-in resources (always shown, filtered by search)
+  const builtInResourceItems: ResourceItem[] = React.useMemo(() => {
+    const filtered = filterResourceItems(
+      BUILT_IN_RESOURCES.map((r) => ({
+        id: r.id,
+        name: r.name,
+        icon: React.createElement(AtSign, { className: "w-4 h-4" }),
+      })),
+      search,
+    );
+    return filtered;
+  }, [search]);
+
   // Convert MCP resources to ResourceItems
   const mcpItems: ResourceItem[] = React.useMemo(
     () =>
@@ -208,12 +252,15 @@ function useCombinedResourceList(
     };
   }, [externalProvider, debouncedSearch]);
 
-  // Combine and dedupe - MCP resources are already filtered by the hook
-  // External items need to be filtered locally
+  // Combine: built-in first, then MCP, then external (dedupe)
   const combined = React.useMemo(() => {
     const filteredExternal = filterResourceItems(externalItems, search);
-    return dedupeResourceItems([...mcpItems, ...filteredExternal]);
-  }, [mcpItems, externalItems, search]);
+    return dedupeResourceItems([
+      ...builtInResourceItems,
+      ...mcpItems,
+      ...filteredExternal,
+    ]);
+  }, [builtInResourceItems, mcpItems, externalItems, search]);
 
   return combined;
 }
@@ -232,6 +279,19 @@ function useCombinedPromptList(
   // Pass search to MCP hook for filtering
   const { data: mcpPrompts } = useTamboMcpPromptList(search);
   const [debouncedSearch] = useDebounce(search, EXTERNAL_SEARCH_DEBOUNCE_MS);
+
+  // Built-in prompts (always shown, filtered by search)
+  const builtInPromptItems: PromptItem[] = React.useMemo(() => {
+    return filterPromptItems(
+      BUILT_IN_PROMPTS.map((p) => ({
+        id: p.id,
+        name: p.name,
+        icon: React.createElement(FileText, { className: "w-4 h-4" }),
+        text: p.text,
+      })),
+      search,
+    );
+  }, [search]);
 
   // Convert MCP prompts to PromptItems (mark with mcp-prompt: prefix for special handling)
   const mcpItems: PromptItem[] = React.useMemo(
@@ -277,12 +337,11 @@ function useCombinedPromptList(
     };
   }, [externalProvider, debouncedSearch]);
 
-  // Combine - MCP prompts are already filtered by the hook
-  // External items need to be filtered locally
+  // Combine: built-in first, then MCP, then external
   const combined = React.useMemo(() => {
     const filteredExternal = filterPromptItems(externalItems, search);
-    return [...mcpItems, ...filteredExternal];
-  }, [mcpItems, externalItems, search]);
+    return [...builtInPromptItems, ...mcpItems, ...filteredExternal];
+  }, [builtInPromptItems, mcpItems, externalItems, search]);
 
   return combined;
 }
@@ -479,6 +538,24 @@ const MessageInputInternal = React.forwardRef<
   // Use elicitation context (optional)
   const { elicitation, resolveElicitation } = useTamboElicitationContext();
 
+  const { startUpload: startUploadThing } = useUploadThing("datasetUploader", {
+    onClientUploadComplete: (res: Array<{ url?: string; ufsUrl?: string; name?: string }>) => {
+      const file = res?.[0];
+      if (file && setValue) {
+        const url = file.url ?? file.ufsUrl;
+        const name = file.name ?? "dataset.csv";
+        if (url) {
+          setUploadedDataset({ url, filename: name });
+          setValue((prev) =>
+            prev?.trim()
+              ? `${prev}\n\nAnalyze my uploaded dataset (${name})`
+              : `Analyze my uploaded dataset (${name})`
+          );
+        }
+      }
+    },
+  });
+
   // After we set value to message+dataset, submit once the value has updated (so server sees the data)
   React.useEffect(() => {
     const pending = pendingDatasetSubmitRef.current;
@@ -542,25 +619,72 @@ const MessageInputInternal = React.forwardRef<
 
       const imageIdsAtSubmitTime = images.map((image) => image.id);
 
-      // If user has an uploaded dataset, append it to the message so the server/LLM can see it
-      // (tools run on the server and cannot read client-side dataset-upload-store)
+      // If user has an uploaded dataset, keep message light: use URL (UploadThing), datasetId (/api/dataset), or inline (small).
       const uploadedDataset = getUploadedDatasetContent();
-      const messageToSend =
-        uploadedDataset
-          ? (() => {
-              const maxLen = 80_000;
-              const content =
-                uploadedDataset.content.length > maxLen
-                  ? uploadedDataset.content.slice(0, maxLen) + "\n... (truncated)"
-                  : uploadedDataset.content;
-              const lang = uploadedDataset.format === "json" ? "json" : "csv";
-              return `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\n\`\`\`${lang}\n${content}\n\`\`\``;
-            })()
-          : null;
+      const MESSAGE_CHAR_LIMIT = 9_500;
+      const INLINE_DATASET_MAX = 6_000;
+
+      let messageToSend: string | null = null;
+
+      if (uploadedDataset) {
+        // UploadThing: message contains only URL; model calls getDatasetByUrl (lightest for deployment)
+        if (uploadedDataset.url) {
+          messageToSend =
+            `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\nURL: ${uploadedDataset.url}\nCall getDatasetByUrl with this URL to load the data for analysis.`;
+        } else if (uploadedDataset.content != null && uploadedDataset.format) {
+          const lang = uploadedDataset.format;
+          const inlineBody = `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\n\`\`\`${lang}\n${uploadedDataset.content}\n\`\`\``;
+          const useServerStore =
+            uploadedDataset.content.length > INLINE_DATASET_MAX ||
+            inlineBody.length > MESSAGE_CHAR_LIMIT;
+
+          if (useServerStore) {
+          try {
+            const res = await fetch("/api/dataset", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: uploadedDataset.content,
+                filename: uploadedDataset.filename,
+                format: uploadedDataset.format,
+              }),
+            });
+            let responseData: { error?: string; datasetId?: string };
+            try {
+              const text = await res.text();
+              responseData = text ? (JSON.parse(text) as { error?: string; datasetId?: string }) : {};
+            } catch {
+              responseData = {};
+            }
+            if (!res.ok) {
+              const err = responseData.error ?? res.statusText;
+              setSubmitError(`Dataset upload failed: ${err}`);
+              setIsSubmitting(false);
+              return;
+            }
+            const datasetId = responseData.datasetId;
+            if (!datasetId) {
+              setSubmitError("Dataset upload failed: no dataset ID returned");
+              setIsSubmitting(false);
+              return;
+            }
+            messageToSend =
+              `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\nDataset ID: ${datasetId}\nCall getUploadedDataset with datasetId "${datasetId}" to load the data for analysis.`;
+          } catch (e) {
+            setSubmitError(
+              `Failed to upload dataset: ${e instanceof Error ? e.message : "Unknown error"}`
+            );
+            setIsSubmitting(false);
+            return;
+          }
+          } else {
+            messageToSend = inlineBody;
+          }
+        }
+      }
 
       try {
         if (uploadedDataset && messageToSend != null && messageToSend !== value.trim()) {
-          // Append dataset to message and submit after React has applied the new value
           pendingDatasetSubmitRef.current = {
             resourceNames: latestResourceNames,
             imageIdsToRemove: imageIdsAtSubmitTime,
@@ -662,23 +786,27 @@ const MessageInputInternal = React.forwardRef<
       try {
         if (dataFiles.length > 0 && setValue) {
           setImageError(null);
-          const contents = await Promise.all(
-            dataFiles.map(
-              (file) =>
-                new Promise<string>((resolve, reject) => {
-                  const r = new FileReader();
-                  r.onload = () => resolve(String(r.result ?? ""));
-                  r.onerror = () => reject(r.error);
-                  r.readAsText(file);
-                }),
-            ),
-          );
-          const first = dataFiles[0];
-          const firstContent = contents[0];
-          const format = first.name.toLowerCase().endsWith(".json") ? "json" as const : "csv" as const;
-          setUploadedDataset({ content: firstContent, filename: first.name, format });
-          const shortMsg = `Analyze my uploaded dataset (${first.name})`;
-          setValue((prev) => (prev?.trim() ? `${prev}\n\n${shortMsg}` : shortMsg));
+          if (UPLOADTHING_ENABLED) {
+            startUploadThing(dataFiles);
+          } else {
+            const contents = await Promise.all(
+              dataFiles.map(
+                (file) =>
+                  new Promise<string>((resolve, reject) => {
+                    const r = new FileReader();
+                    r.onload = () => resolve(String(r.result ?? ""));
+                    r.onerror = () => reject(r.error);
+                    r.readAsText(file);
+                  }),
+              ),
+            );
+            const first = dataFiles[0];
+            const firstContent = contents[0];
+            const format = first.name.toLowerCase().endsWith(".json") ? "json" as const : "csv" as const;
+            setUploadedDataset({ content: firstContent, filename: first.name, format });
+            const shortMsg = `Analyze my uploaded dataset (${first.name})`;
+            setValue((prev) => (prev?.trim() ? `${prev}\n\n${shortMsg}` : shortMsg));
+          }
         }
 
         if (imageFiles.length > 0) {
@@ -699,7 +827,7 @@ const MessageInputInternal = React.forwardRef<
         setImageError(error instanceof Error ? error.message : "Failed to add files");
       }
     },
-    [addImages, images, setImageError, setValue],
+    [addImages, images, setImageError, setValue, startUploadThing],
   );
 
   const handleElicitationResponse = React.useCallback(
@@ -931,13 +1059,43 @@ const MessageInputTextarea = ({
     }
   }, [selectedMcpPromptData, selectedMcpPromptName, editorRef, setValue]);
 
-  // Handle prompt selection - check if it's an MCP prompt
-  const handlePromptSelect = React.useCallback((item: PromptItem) => {
-    if (item.id.startsWith("mcp-prompt:")) {
-      const promptName = item.id.replace("mcp-prompt:", "");
-      setSelectedMcpPromptName(promptName);
-    }
-  }, []);
+  // Handle prompt selection: MCP prompts fetch content; built-in/external insert text
+  const handlePromptSelect = React.useCallback(
+    (item: PromptItem) => {
+      if (item.id.startsWith("mcp-prompt:")) {
+        const promptName = item.id.replace("mcp-prompt:", "");
+        setSelectedMcpPromptName(promptName);
+        return;
+      }
+      // Built-in or external prompt: insert text into editor
+      const editor = editorRef.current;
+      if (editor && item.text) {
+        editor.appendText(item.text);
+        const { text } = editor.getTextWithResourceURIs();
+        setValue(text);
+        editor.focus("end");
+      }
+    },
+    [setValue],
+  );
+
+  // Handle resource selection: built-in resources insert mention; others use optional callback
+  const handleResourceSelect = React.useCallback(
+    (item: ResourceItem) => {
+      if (item.id.startsWith("builtin:")) {
+        const editor = editorRef.current;
+        if (editor) {
+          editor.insertMention(item.id, item.name);
+          const { text } = editor.getTextWithResourceURIs();
+          setValue(text);
+          editor.focus("end");
+        }
+        return;
+      }
+      onResourceSelect?.(item);
+    },
+    [onResourceSelect, setValue],
+  );
 
   // Handle image paste - mark as pasted and add to thread
   const pendingImagesRef = React.useRef(0);
@@ -980,7 +1138,7 @@ const MessageInputTextarea = ({
         resources={resourceItems}
         onSearchPrompts={setPromptSearch}
         prompts={promptItems}
-        onResourceSelect={onResourceSelect ?? (() => {})}
+        onResourceSelect={handleResourceSelect}
         onPromptSelect={handlePromptSelect}
       />
     </div>
@@ -1299,6 +1457,9 @@ function readFileAsText(file: File): Promise<string> {
  * File attachment button: images (via Tambo) or dataset files (CSV, JSON, TXT) inserted into the message.
  * @component MessageInput.FileButton
  */
+const UPLOADTHING_ENABLED =
+  typeof process !== "undefined" && process.env.NEXT_PUBLIC_UPLOADTHING_ENABLED === "true";
+
 const MessageInputFileButton = React.forwardRef<
   HTMLButtonElement,
   MessageInputFileButtonProps
@@ -1306,6 +1467,24 @@ const MessageInputFileButton = React.forwardRef<
   const { addImages, images, setValue } = useTamboThreadInput();
   const { setImageError } = useMessageInputContext();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const { startUpload: startUploadThing } = useUploadThing("datasetUploader", {
+    onClientUploadComplete: (res: Array<{ url?: string; ufsUrl?: string; name?: string }>) => {
+      const file = res?.[0];
+      if (file && setValue) {
+        const url = file.url ?? file.ufsUrl;
+        const name = file.name ?? "dataset.csv";
+        if (url) {
+          setUploadedDataset({ url, filename: name });
+          setValue((prev) =>
+            prev?.trim()
+              ? `${prev}\n\nAnalyze my uploaded dataset (${name})`
+              : `Analyze my uploaded dataset (${name})`
+          );
+        }
+      }
+    },
+  });
 
   const handleClick = () => {
     fileInputRef.current?.click();
@@ -1321,6 +1500,10 @@ const MessageInputFileButton = React.forwardRef<
     try {
       if (dataFiles.length > 0 && setValue) {
         setImageError(null);
+        if (UPLOADTHING_ENABLED) {
+          startUploadThing(dataFiles);
+          return;
+        }
         const contents = await Promise.all(dataFiles.map(readFileAsText));
         const first = dataFiles[0];
         const firstContent = contents[0];

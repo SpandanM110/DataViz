@@ -10,6 +10,9 @@ import * as os from "os";
 import * as path from "path";
 import { NextRequest, NextResponse } from "next/server";
 
+/** Allow route to run up to 3 min (pip install + run can be slow). */
+export const maxDuration = 180;
+
 const RUN_TIMEOUT_MS = 60_000;
 const PIP_INSTALL_TIMEOUT_MS = 120_000;
 const MAX_STDOUT_STDERR = 2 * 1024 * 1024; // 2MB
@@ -253,6 +256,17 @@ export async function POST(request: NextRequest) {
     if (typeof code !== "string" || !code.trim()) {
       return NextResponse.json(
         { error: "Missing or empty code", stdout: "", stderr: "" },
+        { status: 400 },
+      );
+    }
+    const MAX_CODE_LENGTH = 50_000;
+    if (code.length > MAX_CODE_LENGTH) {
+      return NextResponse.json(
+        {
+          error: `Code exceeds ${MAX_CODE_LENGTH} character limit. Reduce size and try again.`,
+          stdout: "",
+          stderr: "",
+        },
         { status: 400 },
       );
     }

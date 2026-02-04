@@ -106,8 +106,8 @@ class GraphErrorBoundary extends React.Component<
  * Zod schema for GraphData
  */
 export const graphDataSchema = z.object({
-  type: z.enum(["bar", "line", "pie"]).describe("Type of graph to render"),
-  labels: z.array(z.string()).describe("Labels for the graph"),
+  type: z.enum(["bar", "line", "pie", "scatter", "box", "heatmap"]).describe("Type of graph to render"),
+  labels: z.array(z.string()).optional().default([]).describe("Labels for the graph"),
   datasets: z
     .array(
       z.object({
@@ -116,7 +116,34 @@ export const graphDataSchema = z.object({
         color: z.string().optional().describe("Optional color for the dataset"),
       }),
     )
+    .optional()
+    .default([])
     .describe("Data for the graph"),
+  scatterPoints: z
+    .array(z.object({ x: z.number(), y: z.number(), name: z.string().optional() }))
+    .optional()
+    .describe("For scatter: array of { x, y [, name] }"),
+  boxData: z
+    .array(
+      z.object({
+        name: z.string(),
+        min: z.number(),
+        q1: z.number(),
+        median: z.number(),
+        q3: z.number(),
+        max: z.number(),
+      })
+    )
+    .optional()
+    .describe("For box plot: per-category min/q1/median/q3/max"),
+  heatmap: z
+    .object({
+      rows: z.array(z.string()),
+      cols: z.array(z.string()),
+      values: z.array(z.array(z.number())),
+    })
+    .optional()
+    .describe("For heatmap: row labels, column labels, and 2D values"),
 });
 
 /**
@@ -221,15 +248,20 @@ export const Graph = React.forwardRef<HTMLDivElement, GraphProps>(
       );
     }
 
-    // Check if we have the minimum viable data structure
+    const labels = data.labels ?? [];
+    const datasets = data.datasets ?? [];
     const hasValidStructure =
       data.type &&
-      data.labels &&
-      data.datasets &&
-      Array.isArray(data.labels) &&
-      Array.isArray(data.datasets) &&
-      data.labels.length > 0 &&
-      data.datasets.length > 0;
+      (data.type === "scatter"
+        ? Array.isArray(data.scatterPoints) && (data.scatterPoints?.length ?? 0) > 0
+        : data.type === "heatmap"
+          ? data.heatmap?.rows?.length && data.heatmap?.cols?.length
+          : data.type === "box"
+            ? Array.isArray(data.boxData) && (data.boxData?.length ?? 0) > 0
+            : Array.isArray(labels) &&
+              Array.isArray(datasets) &&
+              labels.length > 0 &&
+              datasets.length > 0);
 
     if (!hasValidStructure) {
       return (
@@ -247,8 +279,7 @@ export const Graph = React.forwardRef<HTMLDivElement, GraphProps>(
       );
     }
 
-    // Filter datasets to only include those with valid data
-    const validDatasets = data.datasets.filter(
+    const validDatasets = (data.datasets ?? []).filter(
       (dataset) =>
         dataset.label &&
         dataset.data &&
@@ -256,42 +287,124 @@ export const Graph = React.forwardRef<HTMLDivElement, GraphProps>(
         dataset.data.length > 0,
     );
 
-    if (validDatasets.length === 0) {
-      return (
-        <div
-          ref={ref}
-          className={cn(graphVariants({ variant, size: effectiveSize }), className)}
-          {...props}
-        >
-          <div className="p-4 h-full flex items-center justify-center">
-            <div className="text-muted-foreground text-center">
-              <p className="text-sm">Preparing datasets...</p>
-            </div>
-          </div>
-        </div>
-      );
-    }
+    const maxDataPoints =
+      labels.length > 0 && validDatasets.length > 0
+        ? Math.min(labels.length, Math.min(...validDatasets.map((d) => d.data.length)))
+        : 0;
 
-    // Use the minimum length between labels and the shortest dataset
-    const maxDataPoints = Math.min(
-      data.labels.length,
-      Math.min(...validDatasets.map((d) => d.data.length)),
-    );
-
-    // Transform data for Recharts using only available data points
-    const chartData = data.labels
-      .slice(0, maxDataPoints)
-      .map((label, index) => ({
-        name: label,
-        ...Object.fromEntries(
-          validDatasets.map((dataset) => [
-            dataset.label,
-            dataset.data[index] ?? 0,
-          ]),
-        ),
-      }));
+    const chartData =
+      maxDataPoints > 0
+        ? labels.slice(0, maxDataPoints).map((label, index) => ({
+            name: label,
+            ...Object.fromEntries(
+              validDatasets.map((dataset) => [dataset.label, dataset.data[index] ?? 0]),
+            ),
+          }))
+        : [];
 
     const renderChart = () => {
+      if (data.type === "scatter" && data.scatterPoints?.length) {
+        const scatterData = data.scatterPoints.map((p) => ({ ...p, x: p.x, y: p.y }));
+        return (
+          <RechartsCore.ScatterChart>
+            <RechartsCore.CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <RechartsCore.XAxis dataKey="x" type="number" stroke="var(--muted-foreground)" />
+            <RechartsCore.YAxis dataKey="y" type="number" stroke="var(--muted-foreground)" />
+            <RechartsCore.Tooltip
+              cursor={{ strokeDasharray: "3 3" }}
+              contentStyle={{
+                backgroundColor: "white",
+                border: "1px solid #e5e7eb",
+                borderRadius: "var(--radius)",
+              }}
+            />
+            <RechartsCore.Scatter name="Points" data={scatterData} fill={defaultColors[0]} />
+          </RechartsCore.ScatterChart>
+        );
+      }
+
+      if (data.type === "box" && data.boxData?.length) {
+        const boxChartData = data.boxData.map((d) => ({
+          name: d.name,
+          min: d.min,
+          q1: d.q1,
+          median: d.median,
+          q3: d.q3,
+          max: d.max,
+        }));
+        return (
+          <RechartsCore.BarChart data={boxChartData} layout="vertical" margin={{ left: 20, right: 20 }}>
+            <RechartsCore.CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <RechartsCore.XAxis type="number" stroke="var(--muted-foreground)" />
+            <RechartsCore.YAxis dataKey="name" type="category" width={100} stroke="var(--muted-foreground)" />
+            <RechartsCore.Tooltip
+              contentStyle={{
+                backgroundColor: "white",
+                border: "1px solid #e5e7eb",
+                borderRadius: "var(--radius)",
+              }}
+              content={({ payload }) => {
+                const p = payload?.[0]?.payload as { name: string; min: number; q1: number; median: number; q3: number; max: number } | undefined;
+                if (!p) return null;
+                return (
+                  <div className="rounded border bg-background p-2 text-xs shadow-md">
+                    <div className="font-medium">{p.name}</div>
+                    <div className="mt-1 space-y-0.5 text-muted-foreground">
+                      <div>Min: {p.min}</div>
+                      <div>Q1: {p.q1}</div>
+                      <div>Median: {p.median}</div>
+                      <div>Q3: {p.q3}</div>
+                      <div>Max: {p.max}</div>
+                    </div>
+                  </div>
+                );
+              }}
+            />
+            <RechartsCore.Bar dataKey="median" fill={defaultColors[0]} radius={[0, 4, 4, 0]} />
+          </RechartsCore.BarChart>
+        );
+      }
+
+      if (data.type === "heatmap" && data.heatmap) {
+        const { rows, cols, values } = data.heatmap;
+        const flat = values.flat();
+        const minVal = flat.length ? Math.min(...flat) : 0;
+        const maxVal = flat.length ? Math.max(...flat) : 1;
+        const range = maxVal - minVal || 1;
+        return (
+          <div className="overflow-auto">
+            <div className="inline-grid gap-px text-xs" style={{ gridTemplateColumns: `auto repeat(${cols.length}, minmax(2rem, 1fr))` }}>
+              <div className="p-1 font-medium text-muted-foreground" />
+              {cols.map((c) => (
+                <div key={c} className="p-1 font-medium text-muted-foreground truncate text-center">
+                  {c}
+                </div>
+              ))}
+              {rows.map((row, ri) => (
+                <React.Fragment key={row}>
+                  <div className="p-1 font-medium text-muted-foreground truncate">{row}</div>
+                  {cols.map((_, ci) => {
+                    const v = values[ri]?.[ci] ?? 0;
+                    const pct = (v - minVal) / range;
+                    const hue = 220 - pct * 220;
+                    return (
+                      <div
+                        key={`${ri}-${ci}`}
+                        className="p-1 text-center rounded min-w-[2rem]"
+                        style={{ backgroundColor: `hsl(${hue}, 70%, 50%)`, color: "white" }}
+                        title={`${v}`}
+                      >
+                        {typeof v === "number" && (v > 999 || (v < 0.01 && v > 0)) ? v.toExponential(1) : String(v)}
+                      </div>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
       if (!["bar", "line", "pie"].includes(data.type)) {
         return (
           <div className="h-full flex items-center justify-center">
@@ -409,7 +522,6 @@ export const Graph = React.forwardRef<HTMLDivElement, GraphProps>(
           );
 
         case "pie": {
-          // For pie charts, use the first valid dataset
           const pieDataset = validDatasets[0];
           if (!pieDataset) {
             return (
@@ -427,7 +539,7 @@ export const Graph = React.forwardRef<HTMLDivElement, GraphProps>(
                 data={pieDataset.data
                   .slice(0, maxDataPoints)
                   .map((value, index) => ({
-                    name: data.labels[index],
+                    name: labels[index],
                     value,
                     fill: defaultColors[index % defaultColors.length],
                   }))}

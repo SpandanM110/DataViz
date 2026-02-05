@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint . --max-warnings 9999",
     "init": "npx tambo init",
     "prepare": "husky",
     "jupyter-mcp": "python -m jupyter_mcp_server start --transport streamable-http --port 3002 --document-url http://localhost:8888 --runtime-url http://localhost:8888 --document-token dataviz-mcp-token --runtime-token dataviz-mcp-token --document-id work/notebook.ipynb"

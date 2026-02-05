@@ -2,12 +2,66 @@
 import { ApiKeyCheck } from "@/components/ApiKeyCheck";
 import { useMcpServers } from "@/components/tambo/mcp-config-modal";
 import Link from "next/link";
+import { JupyterEmbedPanel } from "@/components/tambo/jupyter-embed-panel";
 import { MessageThreadFull } from "@/components/tambo/message-thread-full";
 import { NotebookPanel } from "@/components/tambo/notebook-panel";
 import { components, tools } from "@/lib/tambo";
+import { getJupyterFriendlyErrorMessage, isJupyterKernelError, isJupyterMcpValidationError, isMcpTimeoutError } from "@/lib/utils";
 import { TamboProvider } from "@tambo-ai/react";
 import { TamboMcpProvider } from "@tambo-ai/react/mcp";
+import * as React from "react";
 import { useSyncExternalStore } from "react";
+
+/** Pre-seed Jupyter MCP when the app has Jupyter embedded and user has no MCP servers yet. */
+const JUPYTER_MCP_DEFAULT = {
+  url: "http://localhost:3002/mcp",
+  name: "Jupyter (local)",
+  transport: "HTTP" as const,
+};
+
+function usePreSeedJupyterMcp() {
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const jupyterUrl = process.env.NEXT_PUBLIC_JUPYTER_LAB_URL?.trim();
+    if (!jupyterUrl) return;
+    const saved = localStorage.getItem("mcp-servers");
+    if (saved && saved !== "[]") return;
+    const servers = [JUPYTER_MCP_DEFAULT];
+    localStorage.setItem("mcp-servers", JSON.stringify(servers));
+    window.dispatchEvent(
+      new CustomEvent("mcp-servers-updated", { detail: servers })
+    );
+  }, []);
+}
+
+/** Replace noisy Jupyter/MCP tool errors in console with a short friendly message. */
+function useFriendlyConsoleErrors() {
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const orig = console.error;
+    console.error = (...args: unknown[]) => {
+      const first = args[0];
+      const msg =
+        typeof first === "string"
+          ? first
+          : first instanceof Error
+            ? first.message
+            : String(first ?? "");
+      if (
+        isJupyterKernelError(msg) ||
+        isMcpTimeoutError(msg) ||
+        isJupyterMcpValidationError(msg)
+      ) {
+        console.warn("[Jupyter/MCP]", getJupyterFriendlyErrorMessage(msg));
+        return;
+      }
+      orig.apply(console, args);
+    };
+    return () => {
+      console.error = orig;
+    };
+  }, []);
+}
 
 const STORAGE_KEY = "tambo-demo-context-key";
 
@@ -50,6 +104,8 @@ function useContextKey(): string | null {
  * @see {@link https://github.com/tambo-ai/tambo/blob/main/CONTRIBUTING.md} for instructions on running the API server locally.
  */
 export default function Home() {
+  usePreSeedJupyterMcp();
+  useFriendlyConsoleErrors();
   const mcpServers = useMcpServers();
   const contextKey = useContextKey();
 
@@ -96,7 +152,11 @@ export default function Home() {
               <MessageThreadFull />
             </div>
             <div className="hidden md:block w-[55%] overflow-hidden flex flex-col">
-              <NotebookPanel className="h-full" />
+              {process.env.NEXT_PUBLIC_JUPYTER_LAB_URL?.trim() ? (
+                <JupyterEmbedPanel className="h-full" />
+              ) : (
+                <NotebookPanel className="h-full" />
+              )}
             </div>
           </div>
         </TamboMcpProvider>

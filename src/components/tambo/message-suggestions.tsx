@@ -2,7 +2,7 @@
 
 import { MessageGenerationStage } from "./message-generation-stage";
 import { Tooltip, TooltipProvider } from "./suggestions-tooltip";
-import { cn } from "@/lib/utils";
+import { cn, getJupyterFriendlyErrorMessage } from "@/lib/utils";
 import type { Suggestion, TamboThread } from "@tambo-ai/react";
 import {
   GenerationStage,
@@ -260,11 +260,15 @@ const MessageSuggestionsStatus = React.forwardRef<
       {...props}
     >
       {/* Error state */}
-      {error && (
-        <div className="p-2 rounded-md text-sm bg-red-50 text-red-500">
-          <p>{error.message}</p>
-        </div>
-      )}
+      {error && (() => {
+        const msg = error.message ?? "";
+        const friendlyMsg = getJupyterFriendlyErrorMessage(msg);
+        return (
+          <div className="p-2 rounded-md text-sm bg-red-50 text-red-500">
+            <p>{friendlyMsg}</p>
+          </div>
+        );
+      })()}
 
       {/* Always render a container for generation stage to prevent layout shifts */}
       <div className="generation-stage-container">

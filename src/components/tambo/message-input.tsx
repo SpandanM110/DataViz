@@ -16,7 +16,7 @@ import {
   setUploadedDataset,
 } from "@/lib/dataset-upload-store";
 import { useUploadThing } from "@/lib/uploadthing";
-import { cn } from "@/lib/utils";
+import { cn, getJupyterFriendlyErrorMessage, isJupyterKernelError, isJupyterMcpValidationError, isMcpTimeoutError } from "@/lib/utils";
 import {
   useIsTamboTokenUpdating,
   useTamboThread,
@@ -98,8 +98,12 @@ export interface PromptProvider {
   get(id: string): Promise<PromptItem>;
 }
 
-/** Built-in prompts for "/" — align with ML, DA, DV concepts; ask for runnable code so users can execute methods (see docs/CONCEPTS_ML_DA_DV.md). */
+/** Built-in prompts for "/" — align with ML, DA, DV concepts; ask for runnable code so users can execute methods (see README). */
 const BUILT_IN_PROMPTS: Array<{ id: string; name: string; text: string }> = [
+  // Jupyter-first (upload in notebook, add code there — reduces payload and time)
+  { id: "builtin:jupyter-load-file", name: "I uploaded a file in Jupyter (work folder)", text: "I uploaded my data file in the Jupyter file browser (work folder). Add code in the notebook to load it (e.g. pd.read_csv('work/filename.csv') or the filename I used), then run a quick summary and show the first few rows. Run the cells there so I see the result in the notebook." },
+  { id: "builtin:jupyter-eda", name: "Load file from Jupyter work folder and run EDA", text: "I put my CSV in the Jupyter work folder. Add notebook cells to: (1) load the file as df (from work/), (2) show shape, dtypes, and missing values, (3) run a simple visualization. Execute the cells in the notebook so everything runs there—no need to send the dataset through the app." },
+  { id: "builtin:jupyter-two-datasets", name: "Summarize or relate 2 datasets in Jupyter", text: "I have 2 CSV files in the Jupyter file browser (e.g. work/holdings.csv and work/trades.csv, or trades.csv at root). Add notebook code to load both (pd.read_csv), summarize structure (columns, dtypes), and create a relation or join if there are common columns. Run the cells in the notebook so I see the result." },
   // Workflow and direction (with code)
   { id: "builtin:guide-dataset", name: "Guide me through this dataset", text: "Follow the end-to-end data workflow: (1) summarize and assess data quality (missing, duplicates, outliers), (2) run exploratory data analysis (distributions, correlations), (3) suggest the best visualizations and analytical next steps. For each step, provide runnable Python code in fenced ```python blocks (use variable df for the dataset; it is loaded in the notebook) or SQL in ```sql so I can run them. Give clear directions and executable code." },
   { id: "builtin:suggest-steps", name: "Suggest next steps with code", text: "Suggest 2–4 next analysis steps for this dataset (EDA, visualization, SQL, grouping, or ML if applicable). For each step, provide runnable Python in a ```python block (use df for the dataset) or SQL in ```sql so I can execute them in the notebook." },
@@ -638,7 +642,35 @@ const MessageInputInternal = React.forwardRef<
             uploadedDataset.content.length > INLINE_DATASET_MAX ||
             inlineBody.length > MESSAGE_CHAR_LIMIT;
 
-          if (useServerStore) {
+          // Try uploading to Jupyter first so the AI can add code to load from path (no large payload).
+          let jupyterPath: string | null = null;
+          try {
+            const jupyterRes = await fetch("/api/upload-to-jupyter", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: uploadedDataset.content,
+                filename: uploadedDataset.filename,
+              }),
+            });
+            if (jupyterRes.ok) {
+              const data = (await jupyterRes.json()) as { path?: string; loadPath?: string };
+              if (data.path) {
+                jupyterPath = data.path;
+                const loadPath = data.loadPath ?? data.path;
+                messageToSend =
+                  `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\nUploaded to Jupyter at ${jupyterPath} (file is in work folder). Use your Jupyter notebook MCP tools (e.g. insert_execute_code_cell, append_code_cell) to write cells that load the file with pd.read_csv('${loadPath}') and run the requested analysis. Execute the cells in the notebook so the user sees the result in the Jupyter panel.`;
+              }
+            }
+          } catch {
+            // Fall through to inline or server store
+          }
+
+          if (jupyterPath && !messageToSend) {
+            messageToSend =
+              `${value.trim()}\n\n[Attached dataset: ${uploadedDataset.filename}]\nUploaded to Jupyter at ${jupyterPath}. Use your Jupyter notebook MCP tools to write cells that load with pd.read_csv('${jupyterPath}') and run the requested analysis. Execute the cells in the notebook so the user sees the result in the Jupyter panel.`;
+          }
+          if (!jupyterPath && useServerStore) {
           try {
             const res = await fetch("/api/dataset", {
               method: "POST",
@@ -677,7 +709,7 @@ const MessageInputInternal = React.forwardRef<
             setIsSubmitting(false);
             return;
           }
-          } else {
+          } else if (!jupyterPath) {
             messageToSend = inlineBody;
           }
         }
@@ -710,15 +742,26 @@ const MessageInputInternal = React.forwardRef<
           editorRef.current?.focus();
         }, 0);
       } catch (error) {
-        console.error("Failed to submit message:", error);
-        setDisplayValue(value);
-        // On submit failure, also clear image error
-        setImageError(null);
-        setSubmitError(
+        const rawMessage =
           error instanceof Error
             ? error.message
-            : "Failed to send message. Please try again.",
-        );
+            : "Failed to send message. Please try again.";
+        setDisplayValue(value);
+        setImageError(null);
+        setSubmitError(rawMessage);
+        // Reduce console noise for errors we already explain in the UI
+        if (
+          isJupyterKernelError(rawMessage) ||
+          isMcpTimeoutError(rawMessage) ||
+          isJupyterMcpValidationError(rawMessage)
+        ) {
+          console.warn(
+            "[Stream failed]",
+            getJupyterFriendlyErrorMessage(rawMessage)
+          );
+        } else {
+          console.error("Failed to submit message:", error);
+        }
 
         // Cancel the thread to reset loading state
         await cancel();
@@ -1406,6 +1449,11 @@ export type MessageInputErrorProps = React.HTMLAttributes<HTMLParagraphElement>;
  * </MessageInput>
  * ```
  */
+function getFriendlyErrorMessage(msg: string): string {
+  if (!msg) return msg;
+  return getJupyterFriendlyErrorMessage(msg);
+}
+
 const MessageInputError = React.forwardRef<
   HTMLParagraphElement,
   MessageInputErrorProps
@@ -1416,6 +1464,9 @@ const MessageInputError = React.forwardRef<
     return null;
   }
 
+  const raw = error?.message ?? submitError ?? imageError ?? "";
+  const display = getFriendlyErrorMessage(raw);
+
   return (
     <p
       ref={ref}
@@ -1423,7 +1474,7 @@ const MessageInputError = React.forwardRef<
       data-slot="message-input-error"
       {...props}
     >
-      {error?.message ?? submitError ?? imageError}
+      {display}
     </p>
   );
 });

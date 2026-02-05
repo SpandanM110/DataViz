@@ -33,6 +33,7 @@ import {
 import { useMergeRefs } from "@/lib/thread-hooks";
 import type { Suggestion } from "@tambo-ai/react";
 import type { VariantProps } from "class-variance-authority";
+import Link from "next/link";
 import * as React from "react";
 
 /**
@@ -71,19 +72,19 @@ export const MessageThreadFull = React.forwardRef<
     {
       id: "suggestion-1",
       title: "Get started",
-      detailedSuggestion: "What can you help me with?",
+      detailedSuggestion: "Summarize my dataset and suggest visualizations.",
       messageId: "welcome-query",
     },
     {
       id: "suggestion-2",
-      title: "Learn more",
-      detailedSuggestion: "Tell me about your capabilities.",
+      title: "Guide me",
+      detailedSuggestion: "Guide me through this dataset (quality, EDA, next steps).",
       messageId: "capabilities-query",
     },
     {
       id: "suggestion-3",
-      title: "Examples",
-      detailedSuggestion: "Show me some example queries I can try.",
+      title: "Run analysis",
+      detailedSuggestion: "Run SQL or Python analysis and show runnable code.",
       messageId: "examples-query",
     },
   ];
@@ -99,6 +100,17 @@ export const MessageThreadFull = React.forwardRef<
         className={className}
         {...props}
       >
+        <header className="shrink-0 flex items-center gap-3 px-4 py-3 border-b border-border bg-card/50">
+          <Link
+            href="/"
+            className="text-sm font-semibold text-foreground hover:text-primary transition-colors"
+          >
+            DataViz Storyteller
+          </Link>
+          <span className="text-xs text-muted-foreground hidden sm:inline">
+            Generative UI analytics
+          </span>
+        </header>
         <ScrollableMessageContainer className="p-4">
           <ThreadContent variant={variant}>
             <ThreadContentMessages />

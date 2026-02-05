@@ -107,6 +107,27 @@ export const McpConfigModal = ({
     }
   };
 
+  /** Jupyter MCP (browser): add via app modal at http://localhost:3002/mcp (Streamable HTTP endpoint path). */
+  const JUPYTER_MCP_SUGGESTED: McpServerInfo = {
+    url: "http://localhost:3002/mcp",
+    name: "Jupyter (local)",
+    transport: MCPTransport.HTTP,
+  };
+
+  const addSuggestedJupyter = () => {
+    const url = typeof JUPYTER_MCP_SUGGESTED === "string" ? JUPYTER_MCP_SUGGESTED : JUPYTER_MCP_SUGGESTED.url;
+    setMcpServers((prev) => {
+      const exists = prev.some((s) => (typeof s === "string" ? s : s.url) === url);
+      if (exists) return prev;
+      return [...prev, JUPYTER_MCP_SUGGESTED];
+    });
+  };
+
+  const hasJupyterSuggested = () =>
+    mcpServers.some(
+      (s) => (typeof s === "string" ? s : s.url) === (typeof JUPYTER_MCP_SUGGESTED === "string" ? JUPYTER_MCP_SUGGESTED : JUPYTER_MCP_SUGGESTED.url)
+    );
+
   const removeServer = (index: number) => {
     setMcpServers((prev) => prev.filter((_, i) => i !== index));
   };
@@ -330,6 +351,25 @@ function MyApp() {
               Add Server
             </button>
           </form>
+
+          {/* Quick add: Jupyter MCP (browser) — add here, not in Cursor */}
+          <div className="mt-6 p-4 border border-muted rounded-lg bg-muted/30">
+            <h4 className="font-medium mb-2 text-foreground">Quick add (browser)</h4>
+            <p className="text-sm text-muted-foreground mb-3">
+              Add Jupyter MCP so the AI can use a real notebook. Run the server with HTTP first (see README), then click below.
+            </p>
+            <div className="flex items-center justify-between gap-3">
+              <code className="text-xs bg-muted px-2 py-1 rounded truncate flex-1">http://localhost:3002/mcp</code>
+              <button
+                type="button"
+                onClick={addSuggestedJupyter}
+                disabled={hasJupyterSuggested()}
+                className="px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+              >
+                {hasJupyterSuggested() ? "Added" : "Add Jupyter"}
+              </button>
+            </div>
+          </div>
 
           {/* Success Message */}
           {savedSuccess && (

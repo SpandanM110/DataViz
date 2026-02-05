@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   type TamboThread,
+  useTamboClient,
   useTamboThread,
   useTamboThreadList,
 } from "@tambo-ai/react";
@@ -15,6 +16,7 @@ import {
   PlusIcon,
   SearchIcon,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import React, { useMemo } from "react";
 
@@ -366,11 +368,13 @@ const ThreadHistoryList = React.forwardRef<
     searchQuery,
     currentThread,
     switchCurrentThread,
+    startNewThread,
     onThreadChange,
     updateThreadName,
     generateThreadName,
     refetch,
   } = useThreadHistoryContext();
+  const client = useTamboClient();
 
   const [editingThread, setEditingThread] = React.useState<TamboThread | null>(
     null,
@@ -456,6 +460,19 @@ const ThreadHistoryList = React.forwardRef<
       await refetch();
     } catch (error) {
       console.error("Failed to generate name:", error);
+    }
+  };
+
+  const handleDelete = async (thread: TamboThread) => {
+    try {
+      await client.beta.threads.delete(thread.id);
+      await refetch();
+      if (currentThread?.id === thread.id) {
+        startNewThread();
+      }
+      onThreadChange?.();
+    } catch (error) {
+      console.error("Failed to delete thread:", error);
     }
   };
 
@@ -568,6 +585,7 @@ const ThreadHistoryList = React.forwardRef<
               thread={thread}
               onRename={handleRename}
               onGenerateName={handleGenerateName}
+              onDelete={handleDelete}
             />
           </div>
         ))}
@@ -600,10 +618,12 @@ const ThreadOptionsDropdown = ({
   thread,
   onRename,
   onGenerateName,
+  onDelete,
 }: {
   thread: TamboThread;
   onRename: (thread: TamboThread) => void;
   onGenerateName: (thread: TamboThread) => void;
+  onDelete: (thread: TamboThread) => void;
 }) => {
   return (
     <DropdownMenu.Root>
@@ -640,6 +660,16 @@ const ThreadOptionsDropdown = ({
           >
             <Sparkles className="h-3 w-3" />
             Generate Name
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className="flex items-center gap-2 px-2 py-1.5 text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer outline-none transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(thread);
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+            Delete
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

@@ -1,0 +1,18 @@
+# Override for JupyterLab WITH collaboration (so insert_execute_code_cell works).
+# Use: docker compose -f docker-compose.jupyter-mcp.yml -f docker-compose.jupyter-collab.yml up -d jupyterlab
+# See docs/JUPYTER_MCP_SETUP.md (Troubleshooting + JupyterLab with collaboration).
+
+services:
+  jupyterlab:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.jupyter-collab
+    image: dataviz-jupyter-collab:latest
+    container_name: dataviz-jupyterlab
+    ports:
+      - "8888:8888"
+    environment:
+      JUPYTER_TOKEN: "${JUPYTER_TOKEN:-dataviz-mcp-token}"
+    volumes:
+      - jupyter-data:/home/jovyan/work
+      - ./config/jupyter_server_config.py:/home/jovyan/.jupyter/jupyter_server_config.py:ro

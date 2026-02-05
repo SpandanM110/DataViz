@@ -1,60 +1,142 @@
 import { ApiKeyCheck } from "@/components/ApiKeyCheck";
 import Image from "next/image";
+import Link from "next/link";
 
 export default function Home() {
   return (
-    <div className="min-h-screen p-8 flex flex-col items-center justify-center font-[family-name:var(--font-geist-sans)]">
-      <main className="max-w-2xl w-full space-y-8">
-        <div className="flex flex-col items-center">
-          <a href="https://tambo.co" target="_blank" rel="noopener noreferrer">
+    <div className="min-h-screen bg-gradient-to-b from-background via-container/30 to-background">
+      <main className="max-w-3xl mx-auto px-6 py-12 sm:py-16 font-[family-name:var(--font-geist-sans)]">
+        {/* Hero */}
+        <header className="text-center mb-14">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 mb-6">
             <Image
               src="/Octo-Icon.svg"
-              alt="Tambo AI Logo"
-              width={80}
-              height={80}
-              className="mb-4"
+              alt=""
+              width={40}
+              height={40}
+              aria-hidden
             />
-          </a>
-          <h1 className="text-4xl text-center">tambo analytics template</h1>
-        </div>
-
-        <div className="w-full space-y-8">
-          <div className="bg-white px-8 py-4">
-            <h2 className="text-xl font-semibold mb-4">Setup Checklist</h2>
-            <ApiKeyCheck>
-              <div className="flex gap-4 flex-wrap">
-                <a
-                  href="/chat"
-                  className="px-6 py-3 rounded-md font-medium shadow-sm transition-colors text-lg mt-4 bg-[#7FFFC3] hover:bg-[#72e6b0] text-gray-800"
-                >
-                  Go to Chat →
-                </a>
-              </div>
-            </ApiKeyCheck>
           </div>
+          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-foreground mb-3">
+            DataViz Storyteller
+          </h1>
+          <p className="text-lg sm:text-xl text-muted-foreground max-w-xl mx-auto">
+            Generative UI analytics — upload data, ask in plain language, get
+            summaries, charts, SQL, and runnable code.
+          </p>
+        </header>
 
-          <div className="bg-white px-8 py-4">
-            <h2 className="text-xl font-semibold mb-4">How it works:</h2>
-            <p className="text-gray-600 mb-4">
-              This template demonstrates drag & drop analytics with AI-generated
-              components.
-            </p>
-            <p className="text-gray-600 mb-4">
-              Ask the AI to create charts and data visualizations, then drag
-              them onto the canvas for organization.
-            </p>
-            <div className="flex gap-4 flex-wrap mt-4">
+        {/* Features */}
+        <section className="space-y-6 mb-14" aria-label="Features">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            What you can do
+          </h2>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            <li className="flex gap-3 p-4 rounded-xl bg-card border border-border shadow-sm">
+              <span className="text-2xl shrink-0" aria-hidden>📊</span>
+              <div>
+                <strong className="text-foreground">Analysis & runnable code</strong>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Built-in prompts (type <kbd className="px-1.5 py-0.5 rounded bg-muted text-xs font-mono">/</kbd>) for data quality, EDA, ML/DA/DV workflow. Get Python and SQL you can run in the notebook.
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-3 p-4 rounded-xl bg-card border border-border shadow-sm">
+              <span className="text-2xl shrink-0" aria-hidden>📈</span>
+              <div>
+                <strong className="text-foreground">Charts & summaries</strong>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Bar, line, scatter, box, heatmap — and data summaries — generated in chat and in the notebook panel.
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-3 p-4 rounded-xl bg-card border border-border shadow-sm">
+              <span className="text-2xl shrink-0" aria-hidden>📓</span>
+              <div>
+                <strong className="text-foreground">Notebook panel</strong>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Linear In/Out cells in-app, or embed real Jupyter when <code className="text-xs bg-muted px-1 rounded">NEXT_PUBLIC_JUPYTER_LAB_URL</code> is set.
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-3 p-4 rounded-xl bg-card border border-border shadow-sm">
+              <span className="text-2xl shrink-0" aria-hidden>🔗</span>
+              <div>
+                <strong className="text-foreground">Jupyter-first flow</strong>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Upload in Jupyter work folder; chat drives the notebook via MCP. Attach in chat to auto-upload to Jupyter.
+                </p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        {/* Setup & CTA */}
+        <section className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm">
+          <h2 className="text-xl font-semibold text-foreground mb-2">
+            Setup checklist
+          </h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            Set <code className="bg-muted px-1.5 py-0.5 rounded text-xs">NEXT_PUBLIC_TAMBO_API_KEY</code> in <code className="bg-muted px-1.5 py-0.5 rounded text-xs">.env.local</code> (see README).
+          </p>
+          <ApiKeyCheck>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/chat"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+              >
+                Go to Chat →
+              </Link>
               <a
                 href="https://tambo.co/docs"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-6 py-3 rounded-md font-medium transition-colors text-lg mt-4 border border-gray-300 hover:bg-gray-50"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg font-medium border border-border hover:bg-muted transition-colors"
               >
-                View Docs
+                Tambo docs
               </a>
             </div>
-          </div>
-        </div>
+          </ApiKeyCheck>
+        </section>
+
+        {/* Concept reference */}
+        <section className="mt-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            Analysis is aligned with{" "}
+            <a
+              href="https://github.com/SpandanM110/DataViz/blob/main/README.md#concepts-ml-da-dv"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline hover:no-underline"
+            >
+              ML, Data Analytics & Data Visualization
+            </a>{" "}
+            concepts. See{" "}
+            <a
+              href="https://github.com/SpandanM110/DataViz/blob/main/README.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline hover:no-underline"
+            >
+              README
+            </a>{" "}
+            for Jupyter MCP setup and more.
+          </p>
+        </section>
+
+        {/* Footer */}
+        <footer className="mt-16 pt-8 border-t border-border flex flex-wrap items-center justify-center gap-4 text-sm text-muted-foreground">
+          <a
+            href="https://tambo.co"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+          >
+            <Image src="/Tambo-Lockup.svg" alt="Tambo" width={80} height={24} />
+          </a>
+          <span>·</span>
+          <span>DataViz Storyteller — generative UI analytics</span>
+        </footer>
       </main>
     </div>
   );

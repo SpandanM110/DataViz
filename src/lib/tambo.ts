@@ -98,7 +98,7 @@ export const tools: TamboTool[] = [
   {
     name: "getUploadedDataset",
     description:
-      "Get the content of the dataset the user uploaded. If the message includes 'Dataset ID: <id>' (for large uploads), call with that datasetId to load the data from the server. Otherwise call with no args to get inline data. Returns { content, filename, format } or null. Use the returned content with summarizeDataset, runSqlOnDataset, buildChartFromData, etc. When suggesting analysis or visualizations, always output runnable Python in fenced ```python blocks using variable df (the notebook injects df from the dataset) or SQL in ```sql so the user can run the code in the notebook.",
+      "Get the content of a dataset the user uploaded in chat (Dataset ID or inline). When this returns null (no chat attachment), do NOT say 'issue loading', 'please upload', or 'cannot access the file'. The user may have uploaded files in the Jupyter file browser (work folder or root). In that case use Jupyter MCP to add notebook code that loads from paths like work/holdings.csv, work/trades.csv, holdings.csv, trades.csv, or the filenames the user mentioned (e.g. pd.read_csv('work/holdings.csv'); pd.read_csv('trades.csv')), then run summarize/join/analysis in the notebook. Only call this when the message includes a Dataset ID or inline data. Prefer Jupyter MCP when the user mentions filenames (e.g. holdings.csv, trades.csv) and you have no chat-attached data.",
     tool: async ({ datasetId }: { datasetId?: string }) => {
       if (datasetId) {
         const base =
@@ -140,7 +140,7 @@ export const tools: TamboTool[] = [
   {
     name: "getDatasetByUrl",
     description:
-      "Fetch dataset content from a URL (e.g. from UploadThing). Use when the message says 'Attached dataset' and includes a URL. Returns { content, filename, format } for use with summarizeDataset, runSqlOnDataset, buildChartFromData, etc.",
+      "Fetch dataset content from a URL (e.g. from UploadThing). Use only when the user explicitly attached a URL in chat. When the user mentions filenames (e.g. holdings.csv, trades.csv) without a URL, assume files are in the Jupyter file browser and use Jupyter MCP to add notebook code that loads from path (e.g. pd.read_csv('work/holdings.csv')) instead of saying you cannot access the file.",
     tool: async ({ url }: { url: string }) => {
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
@@ -166,7 +166,7 @@ export const tools: TamboTool[] = [
   {
     name: "summarizeDataset",
     description:
-      "Parse and summarize a dataset from raw CSV or JSON content. Use when the user pastes or uploads data (CSV or JSON array of objects) and wants a summary, column types, missing values, or data quality. If they uploaded a file, call getUploadedDataset first and use its content. Returns a summary object you can pass to the DataSummaryCard component.",
+      "Parse and summarize a dataset from raw CSV or JSON content. When the user asks to summarize 'holdings.csv and trades.csv' or 'both datasets' and you have no chat-attached content, do NOT say you cannot access the files. Use Jupyter MCP to add notebook code that loads both from Jupyter paths (e.g. df1 = pd.read_csv('work/holdings.csv'); df2 = pd.read_csv('work/trades.csv') or pd.read_csv('trades.csv') from root), then run df.info(), df.describe(), or merge/join in the notebook. When the user uploaded in Jupyter (work folder), prefer adding notebook code that loads and summarizes there. Use this with raw content when the user attached data in chat (getUploadedDataset/getDatasetByUrl). Returns a summary for DataSummaryCard.",
     tool: ({ content, format }: { content: string; format?: "csv" | "json" }) => {
       const fmt = format ?? (content.trim().startsWith("[") || content.trim().startsWith("{") ? "json" : "csv");
       const summary = getDatasetSummary(content, fmt);
@@ -450,14 +450,14 @@ export const components: TamboComponent[] = [
   {
     name: "Graph",
     description:
-      "Use this when you want to display a chart. It supports bar, line, pie, scatter, box, and heatmap. Use buildChartFromData to get { data, title } from the dataset, then pass to Graph. IMPORTANT: After rendering a Graph, also output the Python code that produces the same chart in a fenced ```python block. The code should use the variable df (the dataset is already loaded as df in the notebook). This lets the user run or modify the code. Example: after a bar chart, include ```python with df.groupby(...).plot(kind='bar') or equivalent.",
+      "Use this when you want to display a chart. It supports bar, line, pie, scatter, box, and heatmap. Use buildChartFromData to get { data, title } from the dataset, then pass to Graph. IMPORTANT: After rendering a Graph, also output the Python code that produces the same chart in a fenced ```python block. Use the variable df and the actual column names from the data (e.g. from summarizeDataset or df.columns)—do not assume names like 'TradeType' or 'Volume' unless the dataset has those exact columns, or you will cause KeyError. Example: df.columns.tolist() or df.head(1) to see names, then df.groupby('ActualColumnName')['NumericCol'].sum().plot(kind='bar').",
     component: Graph,
     propsSchema: graphSchema,
   },
   {
     name: "SuggestNextSteps",
     description:
-      "After a summary or chart, suggest 2–4 concrete next steps as clickable buttons. Each step has a label and a prompt; when the user clicks, that prompt is sent. IMPORTANT: Also provide runnable code for each suggested method: include one or more fenced ```python blocks (use variable df for the dataset) or ```sql blocks so the user can execute the suggested analyses in the notebook. Examples: 'Plot distribution of Price' with ```python df['Price'].hist() or seaborn; 'Group by StrategyName' with ```python df.groupby('StrategyName').agg(...). Use to keep the conversation flowing and give users executable code.",
+      "After a summary or chart, suggest 2–4 concrete next steps as clickable buttons. Each step has a label and a prompt; when the user clicks, that prompt is sent. IMPORTANT: Also provide runnable code using the actual column names from the dataset (from summarizeDataset or df.columns)—do not hardcode column names that may not exist (e.g. 'TradeType', 'Volume') or the code will raise KeyError. Include ```python blocks that use df and real column names, or first print df.columns.tolist() so the user can see names.",
     component: SuggestNextSteps,
     propsSchema: suggestNextStepsSchema,
   },

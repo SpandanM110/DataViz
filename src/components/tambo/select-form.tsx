@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn, getJupyterFriendlyErrorMessage } from "@/lib/utils";
 import { useTamboComponentState, useTamboStreamStatus, useTamboThreadInput } from "@tambo-ai/react";
 import * as React from "react";
 import { z } from "zod";
@@ -197,11 +197,15 @@ export const SelectForm = React.forwardRef<HTMLDivElement, SelectFormProps>(
           );
         })}
 
-        {streamStatus.isError && streamStatus.streamError && (
-          <div className="pt-3 text-xs text-destructive">
-            Error: {streamStatus.streamError.message}
-          </div>
-        )}
+        {streamStatus.isError && streamStatus.streamError && (() => {
+          const msg = streamStatus.streamError.message ?? "";
+          const friendlyMsg = getJupyterFriendlyErrorMessage(msg);
+          return (
+            <div className="pt-3 text-xs text-destructive">
+              Error: {friendlyMsg}
+            </div>
+          );
+        })()}
       </div>
     );
   },

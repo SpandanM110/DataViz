@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "init": "npx tambo init",
-    "prepare": "husky"
+    "prepare": "husky",
+    "jupyter-mcp": "python -m jupyter_mcp_server start --transport streamable-http --port 3002 --document-url http://localhost:8888 --runtime-url http://localhost:8888 --document-token dataviz-mcp-token --runtime-token dataviz-mcp-token --document-id work/notebook.ipynb"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
@@ -60,6 +61,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "cross-env": "^7.0.3",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4.1.18",
     "@types/node": "^24",

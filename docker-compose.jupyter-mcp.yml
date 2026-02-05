@@ -1,0 +1,35 @@
+# JupyterLab + Jupyter MCP Server for DataViz Storyteller
+# See docs/JUPYTER_MCP_SETUP.md for usage and app connection.
+# Ref: https://archestra.ai/mcp-catalog/datalayer__jupyter-mcp-server
+
+services:
+  jupyterlab:
+    image: jupyter/scipy-notebook:latest
+    container_name: dataviz-jupyterlab
+    ports:
+      - "8888:8888"
+    environment:
+      JUPYTER_TOKEN: "${JUPYTER_TOKEN:-dataviz-mcp-token}"
+    volumes:
+      - jupyter-data:/home/jovyan/work
+      # Allow DataViz app (localhost:3000) to embed JupyterLab in an iframe
+      - ./config/jupyter_server_config.py:/home/jovyan/.jupyter/jupyter_server_config.py:ro
+
+  # Jupyter MCP Server (stdio by default; for Cursor/Claude Desktop).
+  # For DataViz app (browser) you need HTTP transport - see docs/JUPYTER_MCP_SETUP.md.
+  jupyter-mcp:
+    image: datalayer/jupyter-mcp-server:latest
+    container_name: dataviz-jupyter-mcp
+    depends_on:
+      - jupyterlab
+    environment:
+      DOCUMENT_URL: "http://jupyterlab:8888"
+      RUNTIME_URL: "http://jupyterlab:8888"
+      DOCUMENT_TOKEN: "${JUPYTER_TOKEN:-dataviz-mcp-token}"
+      RUNTIME_TOKEN: "${JUPYTER_TOKEN:-dataviz-mcp-token}"
+      DOCUMENT_ID: "${JUPYTER_NOTEBOOK_ID:-notebook.ipynb}"
+    # stdio: no ports. Use from Cursor/Claude by running this container and attaching to stdio.
+    # For browser (DataViz app), run the server with HTTP transport separately - see docs.
+
+volumes:
+  jupyter-data:

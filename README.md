@@ -4,141 +4,165 @@ A conversational data analysis application. Upload datasets, ask questions in na
 
 ## Features
 
-- **Analysis directions and runnable code for any dataset**: Built-in prompts (type `/` in chat) guide you through the end-to-end workflow: data quality, EDA, descriptive/diagnostic/predictive/prescriptive analytics, and visualization. For each suggested method, the app asks the AI to provide **runnable Python or SQL code** (in fenced code blocks) so you can execute it in the notebook with the **Run** button; the dataset is available as `df`. The app extends to diverse use cases and scenarios.
+- **Analysis directions and runnable code for any dataset**: Built-in prompts (type `/` in chat) guide you through the end-to-end workflow: data quality, EDA, descriptive/diagnostic/predictive/prescriptive analytics, and visualization. For each suggested method, the app asks the AI to provide **runnable Python or SQL code** (in fenced code blocks) so you can execute it in the notebook with the **Run** button; the dataset is available as `df`.
 - Generate graphs and data summaries inside the chat (bar, line, scatter, box, heatmap, etc.)
-- **Notebook panel**: prompts and responses appear as linear cells (In/Out) for a clear, learning-friendly workflow
-- Edit and explore data with natural language: filter, group, run SQL, summarize, plot
-- **Concept reference**: See [docs/CONCEPTS_ML_DA_DV.md](docs/CONCEPTS_ML_DA_DV.md) for a structured guide to ML, DA, and DV concepts that the app uses to steer analysis
+- **Notebook panel**: prompts and responses appear as linear cells (In/Out), or embed the real Jupyter notebook in the right panel when `NEXT_PUBLIC_JUPYTER_LAB_URL` is set.
+- Edit and explore data with natural language: filter, group, run SQL, summarize, plot.
+- **Concepts**: The app steers analysis using ML, DA, and DV concepts (supervised/unsupervised learning, descriptive/diagnostic/predictive analytics, visualization principles).
 
 ## Demo
+![alt text](image.png)
 
-<video src="./2025-08-30-tambo-analytics.mp4" controls width="720"></video>
 
 ## Get Started
 
 1. Clone the repo: `git clone https://github.com/SpandanM110/DataViz.git` and `cd DataViz`
+2. `npm install`
+3. `npx tambo init` — or rename `example.env.local` to `.env.local` and set:
+  ```env
+   NEXT_PUBLIC_TAMBO_API_KEY=your-api-key
+  ```
+4. Run `npm run dev` and go to `localhost:3000` to use the app.
 
-3. `npm install`
+**Local LLM:** Set `NEXT_PUBLIC_TAMBO_URL` (or `TAMBO_LOCAL_URL`) in `.env.local` to your Tambo API URL. The app proxy will try that first, then fall back to Tambo Cloud.
 
-4. `npx tambo init`
-   - or rename `example.env.local` to `.env.local` and set:
+**Notebook code execution:** Code blocks in the notebook panel have a **Run** button. The server runs Python in a project venv (`run-code-venv`); missing packages (matplotlib, pandas, numpy, scikit-learn, etc.) are auto-installed on first use.
 
-     ```env
-     NEXT_PUBLIC_TAMBO_API_KEY=your-api-key
-     ```
+---
 
-5. Run `npm run dev` and go to `localhost:3000` to use the app!
+## Jupyter and MCP
 
-**Local LLM:** Set `NEXT_PUBLIC_TAMBO_URL` (or `TAMBO_LOCAL_URL`) in `.env.local` to your Tambo API URL (e.g. for Qwen). The app proxy will try that first, then fall back to Tambo Cloud.
+### Embed Jupyter in the app
 
-**Notebook code execution:** Code blocks in the notebook panel have a **Run** button. The server runs Python in a project venv (`run-code-venv`); missing packages (matplotlib, pandas, numpy, scikit-learn, etc.) are auto-installed on first use. Upload a CSV and ask to summarize or plot—the dataset is sent with your message so the model can analyze it.
+Set `NEXT_PUBLIC_JUPYTER_LAB_URL` in `.env.local` (e.g. `http://localhost:8888/lab?token=dataviz-mcp-token`) to show the real Jupyter notebook in the right panel. When the Jupyter panel is shown and you have no MCP servers configured, the app **auto-adds** the Jupyter MCP server (`http://localhost:3002/mcp`). Run `npm run jupyter-mcp` (and ensure JupyterLab is running) so the MCP server is available. The script uses `**work/notebook.ipynb**` as the target notebook to match the app’s `/api/ensure-jupyter-notebook`.
 
-## Roadmap
+**Jupyter-first (recommended):** Upload your dataset in the Jupyter file browser (e.g. the **work** folder) instead of attaching it in chat. Then in chat say the filename or use “I uploaded a file in Jupyter (work folder)”. The AI will add code to load from path (e.g. `pd.read_csv('work/trades.csv')`) and run analysis there.
 
-- Test with SQL mcp servers
-- Add a Component for executing SQL
-- Add a component for executing Python Transformations
+**Attach in chat:** If you attach a dataset in chat and Jupyter is configured, the app uploads it to the Jupyter **work** folder via `POST /api/upload-to-jupyter` and tells the AI the path. Server uses `JUPYTER_API_URL` and `JUPYTER_TOKEN` (or `DOCUMENT_URL`/`DOCUMENT_TOKEN`) from env.
 
-## App structure at a glance
+### Jupyter MCP setup (browser app)
 
-- **Next.js app**: Pages under `src/app/`.
-  - `src/app/page.tsx`: landing page.
-  - `src/app/chat/page.tsx`: main chat interface.
+The app uses **client-side MCP**: the browser must reach the MCP server over **HTTP**. Use `**work/notebook.ipynb**` as the notebook (the app creates it via `/api/ensure-jupyter-notebook`).
 
-- **Component registration and chat wiring**: See `src/lib/tambo.ts` and `src/app/chat/page.tsx`.
+1. **Start JupyterLab** (Docker or host):
+  ```bash
+   docker compose -f docker-compose.jupyter-mcp.yml up -d jupyterlab
+  ```
+   Or: `jupyter lab --port 8888 --IdentityProvider.token dataviz-mcp-token --ip 0.0.0.0`
+2. **Run Jupyter MCP with HTTP** (from project root):
+  ```bash
+   pip install jupyter-mcp-server
+   npm run jupyter-mcp
+  ```
+   This starts the MCP server at **[http://localhost:3002](http://localhost:3002)**; endpoint **[http://localhost:3002/mcp](http://localhost:3002/mcp)**. The script uses `--document-id work/notebook.ipynb` by default.
+3. **Add MCP in the app:** Chat → MCP config (toolbar) → add **[http://localhost:3002/mcp](http://localhost:3002/mcp)**. (Or leave empty when Jupyter panel is shown; the app pre-seeds this URL.)
 
-- **Concepts and workflow**: `docs/CONCEPTS_ML_DA_DV.md` — ML, DA, DV concept guide; built-in prompts in chat align with this workflow so any dataset gets structured analysis directions.
-- **DataViz extensions**:
-  - `src/hooks/` — custom hooks for dataset/thread state.
-  - `src/utils/data.ts` — data parsing and column-type helpers.
-  - `mcp-servers/` — custom MCP server implementations (dataset, stats, ML).
-  - `ml-models/` — ML integration helpers and types.
+**Cursor / Claude Desktop (stdio):** Use Docker to run the MCP server with env `DOCUMENT_URL`, `DOCUMENT_TOKEN`, `DOCUMENT_ID=work/notebook.ipynb`, `RUNTIME_URL`, `RUNTIME_TOKEN`. The DataViz app needs HTTP; Cursor/Desktop can use stdio.
 
-- **Generatable components (created by chat)**: Components the AI can instantiate in the thread, e.g. `src/components/tambo/graph.tsx`, registered in `src/lib/tambo.ts`.
+### Jupyter MCP troubleshooting
 
-- **Notebook panel**: The right-hand panel shows the current thread as notebook-style cells (`src/components/tambo/notebook-panel.tsx`). Each user message appears as an "In" cell and each assistant message as an "Out" cell, with markdown and rendered components (e.g. DataSummaryCard, Graph) for a linear, professional workflow.
-- **Optional canvas**: Canvas state and UI remain in `src/lib/canvas-storage.ts` and `src/components/ui/components-canvas.tsx` if you want to re-enable a drag-and-drop canvas alongside the notebook.
+- **kernel_id / use_notebook error:** The notebook has no running kernel. Open **work/notebook.ipynb** in the Jupyter panel, run any cell or **Kernel → Start Kernel**, then retry.
+- **list_files max_depth:** The tool allows `max_depth` ≤ 3 only. Retry; the AI will use a smaller depth.
+- **MCP timeout (-32001):** Ensure JupyterLab and `npm run jupyter-mcp` are running; open the notebook and start a kernel.
+- **404 collaboration/session:** Tools like `insert_execute_code_cell` need JupyterLab with **jupyter-collaboration**. Use the project’s collaboration image: `docker compose -f docker-compose.jupyter-mcp.yml -f docker-compose.jupyter-collab.yml up -d --build jupyterlab`.
+- **nbformat error:** `pip install nbformat` in the env used for `npm run jupyter-mcp`, then restart.
 
-For more detailed documentation, visit [Tambo's official docs](https://tambo.co/docs).
+**Useful commands:**
+
+
+| Action                 | Command                                                             |
+| ---------------------- | ------------------------------------------------------------------- |
+| Start JupyterLab       | `docker compose -f docker-compose.jupyter-mcp.yml up -d jupyterlab` |
+| Run Jupyter MCP (HTTP) | `npm run jupyter-mcp`                                               |
+| Stop                   | `docker compose -f docker-compose.jupyter-mcp.yml down`             |
+
+
+---
+
+## Sample prompts (copy-paste into chat)
+
+**Jupyter-first (files in work folder):**
+
+- *I uploaded my data file in the Jupyter file browser (work folder). Add code in the notebook to load it (e.g. pd.read_csv('work/filename.csv')), then run a quick summary and show the first few rows.*
+- *I have 2 CSV files in the Jupyter file browser (e.g. work/holdings.csv and work/trades.csv). Add notebook code to load both, summarize structure, and create a relation or join if there are common columns. Run the cells so I see the result.*
+- *Summarize holdings.csv and trades.csv from the Jupyter work folder.*
+
+**With file attached in chat:**
+
+- *Summarize the attached dataset: show columns, types, sample rows, and basic stats. Also output Python code in a ```python block so I can run it.*
+- *Guide me through this dataset: summarize, data quality, EDA, and suggest visualizations. Provide runnable Python for each step.*
+
+**General:**
+
+- *Suggest 2–4 next analysis steps for this dataset. For each step provide runnable Python in a ```python block.*
+- *Assess data quality: missing values, duplicates, outliers. Provide runnable ```python code.*
+
+Type `**/**` in chat to see built-in prompts (e.g. “I uploaded a file in Jupyter (work folder)”, “Summarize or relate 2 datasets in Jupyter”) and click to insert.
+
+---
+
+## MCP in this app
+
+- **Client-side MCP:** Servers are configured in the **MCP config** modal (chat toolbar), stored in `localStorage`, and passed to `TamboProvider`. The **server URL must be reachable from the browser** (e.g. `http://localhost:3002/mcp`). No Cursor/IDE-only MCPs.
+- **Types:** **Prompts** (`/` in chat), **Resources** (`@`), **Tools** (AI-callable, e.g. Jupyter MCP tools). The app merges MCP prompts/resources with built-in ones.
+- **Adding a server:** MCP config → enter Server URL (e.g. `http://localhost:3002/mcp`) → optionally Name and Transport (HTTP/SSE) → Add Server.
+
+---
+
+## Concepts (ML, DA, DV)
+
+The app uses these to steer analysis and built-in prompts:
+
+- **Machine Learning:** Supervised (regression, classification), unsupervised (clustering, dimensionality reduction), evaluation (accuracy, F1, RMSE, R²), feature engineering, ensembles, deep learning basics.
+- **Data Analytics:** Descriptive (what happened), diagnostic (why), predictive (what will happen), prescriptive (what to do); EDA, cleaning, statistics, time series, business analytics.
+- **Data Visualization:** Principles (accuracy, clarity, simplicity); chart types (line, bar, scatter, heatmap, box); storytelling and dashboards; visualization for ML (feature importance, confusion matrix, ROC).
+
+**End-to-end workflow:** Data collection → cleaning → EDA → feature engineering → model selection/training → evaluation → visualization/reporting → deployment. The app asks the AI to provide **runnable Python or SQL** for each step so you can execute with the **Run** button or in Jupyter.
+
+---
+
+## App structure
+
+- **Next.js:** `src/app/page.tsx` (landing), `src/app/chat/page.tsx` (chat).
+- **Tambo:** `src/lib/tambo.ts` — components and tools; `src/app/chat/page.tsx` — `TamboProvider`, `TamboMcpProvider`, `MessageThreadFull`, Jupyter or notebook panel.
+- **Data:** `src/utils/data.ts` (parsing, column types), `src/lib/dataset-upload-store.ts` (staged uploads), `src/app/api/` (dataset, run-code, upload-to-jupyter, ensure-jupyter-notebook).
+- **Generatable components:** e.g. `Graph`, `DataSummaryCard`, `SelectForm`, `SuggestNextSteps` in `src/components/tambo/`, registered in `src/lib/tambo.ts`.
+- **Notebook panel:** Right-hand panel shows the thread as notebook-style cells (`src/components/tambo/notebook-panel.tsx`). When Jupyter is configured, the panel embeds JupyterLab.
+
+For more, see [Tambo's official docs](https://tambo.co/docs).
+
+---
 
 ## How it works
 
-Register components the AI can render, with schemas for safe props:
+Register components and tools in `src/lib/tambo.ts`:
 
 ```tsx
-// src/lib/tambo.ts (excerpt)
-import { Graph, graphSchema } from "@/components/tambo/graph";
-import { DataCard, dataCardSchema } from "@/components/ui/card-data";
-import type { TamboComponent } from "@tambo-ai/react";
-
 export const components: TamboComponent[] = [
-  {
-    name: "Graph",
-    description: "Render charts (bar/line/pie)",
-    component: Graph,
-    propsSchema: graphSchema,
-  },
-  {
-    name: "DataCards",
-    description: "Selectable list of info",
-    component: DataCard,
-    propsSchema: dataCardSchema,
-  },
+  { name: "Graph", description: "Render charts (bar/line/pie)", component: Graph, propsSchema: graphSchema },
+  // ...
+];
+export const tools: TamboTool[] = [
+  { name: "getUploadedDataset", description: "...", tool: async ({ datasetId }) => { ... }, toolSchema: z.function().args(...) },
+  // ...
 ];
 ```
 
-Wire the chat and the notebook panel:
+Wire the chat and MCP in `src/app/chat/page.tsx`:
 
 ```tsx
-// src/app/chat/page.tsx (excerpt)
-"use client";
-import { TamboProvider } from "@tambo-ai/react";
-import { MessageThreadFull } from "@/components/tambo/message-thread-full";
-import { NotebookPanel } from "@/components/tambo/notebook-panel";
-import { components, tools } from "@/lib/tambo";
-import { useMcpServers } from "@/components/tambo/mcp-config-modal";
-import { TamboMcpProvider } from "@tambo-ai/react/mcp";
-
-export default function Chat() {
-  const mcpServers = useMcpServers();
-  return (
-    <TamboProvider
-      apiKey={process.env.NEXT_PUBLIC_TAMBO_API_KEY!}
-      components={components}
-      tools={tools}
-    >
-      <TamboMcpProvider mcpServers={mcpServers}>
-        <div className="flex h-full">
-          <MessageThreadFull />
-          <div className="hidden md:block w-[55%] flex flex-col">
-            <NotebookPanel className="h-full" />
-          </div>
-        </div>
-      </TamboMcpProvider>
-    </TamboProvider>
-  );
-}
+<TamboProvider apiKey={apiKey} components={components} tools={tools} mcpServers={mcpServers} contextKey={contextKey}>
+  <TamboMcpProvider>
+    <MessageThreadFull />
+    <JupyterEmbedPanel /> or <NotebookPanel />
+  </TamboMcpProvider>
+</TamboProvider>
 ```
+
+---
 
 ## Customizing
 
-### Change what components the AI can control
+Change what components the AI can render by editing `src/lib/tambo.ts` (add/remove entries in `components` and `tools`). You can find more options at [tambo.co/docs](https://tambo.co/docs).
 
-You can see how the `Graph` component is registered with tambo in `src/lib/tambo.ts`:
-
-```tsx
-const components: TamboComponent[] = [
-  {
-    name: "Graph",
-    description:
-      "A component that renders various types of charts (bar, line, pie) using Recharts. Supports customizable data visualization with labels, datasets, and styling options.",
-    component: Graph,
-    propsSchema: graphSchema, // zod schema for the component props
-  },
-  // Add more components
-];
-```
-
-You can find more information about the options [here](https://tambo.co/docs/concepts/registering-components)
-
-P.S. We use Tambo under the hood to manage chat state, which components the AI can render, and which components the AI can interact with. Tambo is 100% open source — see the repository at [tambo-ai/tambo](https://github.com/tambo-ai/tambo).
+P.S. Tambo is 100% open source — [tambo-ai/tambo](https://github.com/tambo-ai/tambo). Idea credits and feature credit goes to Claude.

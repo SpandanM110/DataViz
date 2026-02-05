@@ -356,7 +356,7 @@ function MyApp() {
           <div className="mt-6 p-4 border border-muted rounded-lg bg-muted/30">
             <h4 className="font-medium mb-2 text-foreground">Quick add (browser)</h4>
             <p className="text-sm text-muted-foreground mb-3">
-              Add Jupyter MCP so the AI can use a real notebook. Run the server with HTTP first (see README), then click below.
+              Add Jupyter MCP so the AI can use a real notebook. Run the server with HTTP first (see the project README or the documentation in <code>docs/</code> — Jupyter &amp; MCP), then click below.
             </p>
             <div className="flex items-center justify-between gap-3">
               <code className="text-xs bg-muted px-2 py-1 rounded truncate flex-1">http://localhost:3002/mcp</code>

@@ -2,6 +2,31 @@
 
 A conversational data analysis application. Upload datasets, ask questions in natural language, and get summaries, visualizations, SQL, and analysis directions aligned with **Machine Learning**, **Data Analytics**, and **Data Visualization** best practices.
 
+## Documentation
+
+**Full documentation** is in the **`docs/`** folder, built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). It covers setup, Jupyter & MCP, sample prompts, concepts, app structure, and customization.
+
+- **Run the docs locally:** `cd docs && npm install && npm run dev` (then open the URL shown, e.g. `http://localhost:4321`).
+- **Build for production:** `cd docs && npm run build && npm run preview`.
+- **Deploy on Vercel:** See [Deploy docs on Vercel](#deploy-docs-on-vercel) below.
+
+### Deploy docs on Vercel
+
+The Astro docs are static and deploy to Vercel with zero config. Use a **separate Vercel project** for the docs (so the main app and docs can have different URLs).
+
+1. Push your repo to GitHub (or GitLab/Bitbucket).
+2. In [Vercel](https://vercel.com/new), click **Add New** → **Project** and import the same repository.
+3. In **Configure Project**, set **Root Directory** to the `docs` folder:
+   - If this repo is **dataviz-storyteller** (or DataViz), set Root Directory to **`docs`**.
+   - If the repo root is the parent of **dataviz-storyteller**, set it to **`dataviz-storyteller/docs`**.
+4. Leave **Framework Preset** as **Astro** (or let Vercel auto-detect). Build and Output are set in `docs/vercel.json`.
+5. Deploy. Your docs will be available at a URL like `https://your-docs-project.vercel.app`.
+
+**CLI:** From the repo root, deploy only the docs with:
+`cd docs && npx vercel` (or `vercel --cwd docs`). When prompted, set the project root to the current directory.
+
+---
+
 ## Features
 
 - **Analysis directions and runnable code for any dataset**: Built-in prompts (type `/` in chat) guide you through the end-to-end workflow: data quality, EDA, descriptive/diagnostic/predictive/prescriptive analytics, and visualization. For each suggested method, the app asks the AI to provide **runnable Python or SQL code** (in fenced code blocks) so you can execute it in the notebook with the **Run** button; the dataset is available as `df`.
@@ -14,23 +39,17 @@ A conversational data analysis application. Upload datasets, ask questions in na
 ![alt text](image.png)
 
 
-## Get Started
+## Get started (quick)
 
-1. Clone the repo: `git clone https://github.com/SpandanM110/DataViz.git` and `cd DataViz`
-2. `npm install`
-3. `npx tambo init` — or rename `example.env.local` to `.env.local` and set:
-  ```env
-   NEXT_PUBLIC_TAMBO_API_KEY=your-api-key
-  ```
-4. Run `npm run dev` and go to `localhost:3000` to use the app.
+1. Clone the repo and `cd` into the project, then `npm install`.
+2. `npx tambo init` — or copy `example.env.local` to `.env.local` and set `NEXT_PUBLIC_TAMBO_API_KEY=your-api-key`.
+3. Run `npm run dev` and open `http://localhost:3000`.
 
-**Local LLM:** Set `NEXT_PUBLIC_TAMBO_URL` (or `TAMBO_LOCAL_URL`) in `.env.local` to your Tambo API URL. The app proxy will try that first, then fall back to Tambo Cloud.
-
-**Notebook code execution:** Code blocks in the notebook panel have a **Run** button. The server runs Python in a project venv (`run-code-venv`); missing packages (matplotlib, pandas, numpy, scikit-learn, etc.) are auto-installed on first use.
+For detailed setup (env vars, local LLM, notebook execution, Jupyter & MCP), see the **documentation** in `docs/` (e.g. **Get started**, **Jupyter & MCP**).
 
 ---
 
-## Jupyter and MCP
+## Jupyter and MCP (summary)
 
 ### Embed Jupyter in the app
 
@@ -76,10 +95,11 @@ The app uses **client-side MCP**: the browser must reach the MCP server over **H
 | Run Jupyter MCP (HTTP) | `npm run jupyter-mcp`                                               |
 | Stop                   | `docker compose -f docker-compose.jupyter-mcp.yml down`             |
 
+For full Jupyter MCP setup and troubleshooting, see the **documentation** in `docs/` (**Jupyter & MCP**).
 
 ---
 
-## Sample prompts (copy-paste into chat)
+## Sample prompts (summary)
 
 **Jupyter-first (files in work folder):**
 
@@ -97,7 +117,7 @@ The app uses **client-side MCP**: the browser must reach the MCP server over **H
 - *Suggest 2–4 next analysis steps for this dataset. For each step provide runnable Python in a ```python block.*
 - *Assess data quality: missing values, duplicates, outliers. Provide runnable ```python code.*
 
-Type `**/**` in chat to see built-in prompts (e.g. “I uploaded a file in Jupyter (work folder)”, “Summarize or relate 2 datasets in Jupyter”) and click to insert.
+Type `**/**` in chat to see built-in prompts (e.g. “I uploaded a file in Jupyter (work folder)”, “Summarize or relate 2 datasets in Jupyter”) and click to insert. For more examples, see the **documentation** (**Sample prompts**).
 
 ---
 
@@ -117,11 +137,11 @@ The app uses these to steer analysis and built-in prompts:
 - **Data Analytics:** Descriptive (what happened), diagnostic (why), predictive (what will happen), prescriptive (what to do); EDA, cleaning, statistics, time series, business analytics.
 - **Data Visualization:** Principles (accuracy, clarity, simplicity); chart types (line, bar, scatter, heatmap, box); storytelling and dashboards; visualization for ML (feature importance, confusion matrix, ROC).
 
-**End-to-end workflow:** Data collection → cleaning → EDA → feature engineering → model selection/training → evaluation → visualization/reporting → deployment. The app asks the AI to provide **runnable Python or SQL** for each step so you can execute with the **Run** button or in Jupyter.
+**End-to-end workflow:** Data collection → cleaning → EDA → feature engineering → model selection/training → evaluation → visualization/reporting → deployment. The app asks the AI to provide **runnable Python or SQL** for each step. For a full concepts reference, see the **documentation** (**Concepts**).
 
 ---
 
-## App structure
+## App structure (summary)
 
 - **Next.js:** `src/app/page.tsx` (landing), `src/app/chat/page.tsx` (chat).
 - **Tambo:** `src/lib/tambo.ts` — components and tools; `src/app/chat/page.tsx` — `TamboProvider`, `TamboMcpProvider`, `MessageThreadFull`, Jupyter or notebook panel.
@@ -129,40 +149,11 @@ The app uses these to steer analysis and built-in prompts:
 - **Generatable components:** e.g. `Graph`, `DataSummaryCard`, `SelectForm`, `SuggestNextSteps` in `src/components/tambo/`, registered in `src/lib/tambo.ts`.
 - **Notebook panel:** Right-hand panel shows the thread as notebook-style cells (`src/components/tambo/notebook-panel.tsx`). When Jupyter is configured, the panel embeds JupyterLab.
 
-For more, see [Tambo's official docs](https://tambo.co/docs).
+For the full structure and how it works, see the **documentation** (**App structure**, **Customizing**).
 
 ---
 
-## How it works
+## Links
 
-Register components and tools in `src/lib/tambo.ts`:
-
-```tsx
-export const components: TamboComponent[] = [
-  { name: "Graph", description: "Render charts (bar/line/pie)", component: Graph, propsSchema: graphSchema },
-  // ...
-];
-export const tools: TamboTool[] = [
-  { name: "getUploadedDataset", description: "...", tool: async ({ datasetId }) => { ... }, toolSchema: z.function().args(...) },
-  // ...
-];
-```
-
-Wire the chat and MCP in `src/app/chat/page.tsx`:
-
-```tsx
-<TamboProvider apiKey={apiKey} components={components} tools={tools} mcpServers={mcpServers} contextKey={contextKey}>
-  <TamboMcpProvider>
-    <MessageThreadFull />
-    <JupyterEmbedPanel /> or <NotebookPanel />
-  </TamboMcpProvider>
-</TamboProvider>
-```
-
----
-
-## Customizing
-
-Change what components the AI can render by editing `src/lib/tambo.ts` (add/remove entries in `components` and `tools`). You can find more options at [tambo.co/docs](https://tambo.co/docs).
-
-P.S. Tambo is 100% open source — [tambo-ai/tambo](https://github.com/tambo-ai/tambo). Idea credits and feature credit goes to Claude.
+- [Tambo's official docs](https://tambo.co/docs)
+- [Tambo (open source)](https://github.com/tambo-ai/tambo)

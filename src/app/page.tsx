@@ -77,7 +77,7 @@ export default function Home() {
             Setup checklist
           </h2>
           <p className="text-sm text-muted-foreground mb-6">
-            Set <code className="bg-muted px-1.5 py-0.5 rounded text-xs">NEXT_PUBLIC_TAMBO_API_KEY</code> in <code className="bg-muted px-1.5 py-0.5 rounded text-xs">.env.local</code> (see README).
+            Set <code className="bg-muted px-1.5 py-0.5 rounded text-xs">NEXT_PUBLIC_TAMBO_API_KEY</code> in <code className="bg-muted px-1.5 py-0.5 rounded text-xs">.env.local</code> (see the project README or the documentation in <code className="bg-muted px-1.5 py-0.5 rounded text-xs">docs/</code>).
           </p>
           <ApiKeyCheck>
             <div className="flex flex-wrap gap-3">
@@ -104,23 +104,14 @@ export default function Home() {
           <p className="text-sm text-muted-foreground">
             Analysis is aligned with{" "}
             <a
-              href="https://github.com/SpandanM110/DataViz/blob/main/README.md#concepts-ml-da-dv"
+              href="https://github.com/SpandanM110/DataViz/tree/main/docs"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary underline hover:no-underline"
             >
               ML, Data Analytics & Data Visualization
             </a>{" "}
-            concepts. See{" "}
-            <a
-              href="https://github.com/SpandanM110/DataViz/blob/main/README.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary underline hover:no-underline"
-            >
-              README
-            </a>{" "}
-            for Jupyter MCP setup and more.
+            concepts. Full documentation is in the <code className="bg-muted px-1.5 py-0.5 rounded text-xs">docs/</code> folder (Astro Starlight); run <code className="bg-muted px-1.5 py-0.5 rounded text-xs">cd docs &amp;&amp; npm run dev</code> for Get started, Jupyter &amp; MCP, and more.
           </p>
         </section>
 

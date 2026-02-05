@@ -98,7 +98,7 @@ export interface PromptProvider {
   get(id: string): Promise<PromptItem>;
 }
 
-/** Built-in prompts for "/" — align with ML, DA, DV concepts; ask for runnable code so users can execute methods (see README). */
+/** Built-in prompts for "/" — align with ML, DA, DV concepts; ask for runnable code so users can execute methods. See docs (Sample prompts). */
 const BUILT_IN_PROMPTS: Array<{ id: string; name: string; text: string }> = [
   // Jupyter-first (upload in notebook, add code there — reduces payload and time)
   { id: "builtin:jupyter-load-file", name: "I uploaded a file in Jupyter (work folder)", text: "I uploaded my data file in the Jupyter file browser (work folder). Add code in the notebook to load it (e.g. pd.read_csv('work/filename.csv') or the filename I used), then run a quick summary and show the first few rows. Run the cells there so I see the result in the notebook." },
@@ -1119,7 +1119,7 @@ const MessageInputTextarea = ({
         editor.focus("end");
       }
     },
-    [setValue],
+    [editorRef, setValue],
   );
 
   // Handle resource selection: built-in resources insert mention; others use optional callback
@@ -1137,7 +1137,7 @@ const MessageInputTextarea = ({
       }
       onResourceSelect?.(item);
     },
-    [onResourceSelect, setValue],
+    [editorRef, onResourceSelect, setValue],
   );
 
   // Handle image paste - mark as pasted and add to thread
